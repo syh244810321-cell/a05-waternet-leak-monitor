@@ -1,0 +1,105 @@
+name: a05-leak-monitor
+x-log: &log
+ driver: json-file
+ options: {max-size: "10m", max-file: "3"}
+x-pg: &pg
+ PGHOST: db
+ PGPORT: "5432"
+ PGDATABASE: a05_waternet
+ PGUSER: a05_app
+ PGPASSWORD: ${DB_PASSWORD:?DB_PASSWORD required}
+ TZ: Asia/Shanghai
+services:
+ db:
+  image: a05-leak-monitor-db:20261007.1
+  build: {context: ., dockerfile: deploy/db.Dockerfile}
+  restart: unless-stopped
+  logging: *log
+  command: [postgres, -c, shared_preload_libraries=timescaledb]
+  environment:
+   POSTGRES_DB: a05_waternet
+   POSTGRES_USER: a05_app
+   POSTGRES_PASSWORD: ${DB_PASSWORD}
+   TZ: Asia/Shanghai
+  volumes: ["a05-db:/var/lib/postgresql/data", "./deploy/db:/docker-entrypoint-initdb.d:ro"]
+  healthcheck:
+   test: [CMD-SHELL, "pg_isready -U a05_app -d a05_waternet"]
+   interval: 5s
+   timeout: 3s
+   retries: 40
+ iot:
+  image: a05-leak-monitor-python:20261007.1
+  restart: unless-stopped
+  logging: *log
+  working_dir: /app/IOT-Simulate
+  command: [python, -u, iot_sim.py]
+  environment:
+   SWN_MQTT_HOST: 0.0.0.0
+   SWN_MODBUS_HOST: 0.0.0.0
+   SWN_SIM_SCENARIO: ${SIM_SCENARIO:-normal}
+   SWN_SIM_SCENARIO_ZONES: ${SIM_SCENARIO_ZONES:-}
+   SWN_SIM_LEAK_START_AFTER_SEC: ${SIM_WARMUP_SEC:-360}
+   SWN_SIM_LEAK_RAMP_SEC: "600"
+   SWN_SIM_LEAK_MAX_RATE: "0.22"
+   SWN_DEMO_RUN_ID: ${DEMO_RUN_ID:-a05-cloud-normal}
+   TZ: Asia/Shanghai
+  volumes: ["a05-runtime:/app/local-runtime"]
+ cpp:
+  image: a05-leak-monitor-cpp:20261007.1
+  build: {context: ., dockerfile: deploy/cpp.Dockerfile}
+  restart: unless-stopped
+  logging: *log
+  environment: *pg
+  depends_on: {db: {condition: service_healthy}}
+ ai:
+  image: a05-leak-monitor-python:20261007.1
+  build: {context: ., dockerfile: deploy/python.Dockerfile}
+  restart: unless-stopped
+  logging: *log
+  working_dir: /app/ai-python
+  command: [python, -u, main.py]
+  environment:
+   ZMQ_SUB_CONNECT: tcp://cpp:15555
+   ZMQ_PUB_BIND: tcp://0.0.0.0:5556
+   PHOTO_AI_HOST: 0.0.0.0
+   SWN_DEMO_RUN_ID: ${DEMO_RUN_ID:-a05-cloud-normal}
+   TZ: Asia/Shanghai
+  volumes: ["a05-runtime:/app/local-runtime"]
+  depends_on: [cpp]
+ api:
+  image: a05-leak-monitor-api:20261022.1
+  build: {context: ., dockerfile: deploy/api.Dockerfile}
+  restart: unless-stopped
+  logging: *log
+  environment:
+   SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/a05_waternet
+   SPRING_DATASOURCE_USERNAME: a05_app
+   SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
+   WATERNET_JWT_SECRET: ${JWT_SECRET:?JWT_SECRET required}
+   WATERNET_ZMQ_CONNECT_ADDRESS: tcp://cpp:15555
+   WATERNET_ZMQ_PYTHON_PUB_CONNECT_ADDRESS: tcp://ai:5556
+   WATERNET_IOT_MQTT_BROKER_URL: tcp://iot:1883
+   WATERNET_IOT_MODBUS_HOST: iot
+   WATERNET_PHOTO_AI_BASE_URL: http://ai:8092
+   SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE: 20MB
+   SPRING_SERVLET_MULTIPART_MAX_REQUEST_SIZE: 25MB
+   TZ: Asia/Shanghai
+  volumes: ["a05-runtime:/app/local-runtime", "a05-config:/app/java-backend/config"]
+  depends_on: {db: {condition: service_healthy}, iot: {condition: service_started}, ai: {condition: service_started}}
+ history-init:
+  image: a05-leak-monitor-python:20261007.1
+  logging: *log
+  environment: *pg
+  command: [python, /app/seed_once.py]
+  depends_on: [api]
+ web:
+  image: a05-leak-monitor-web:20261022.1
+  build: {context: ., dockerfile: deploy/web.Dockerfile}
+  restart: unless-stopped
+  logging: *log
+  ports: ["${WEB_PORT:-8080}:80"]
+  depends_on: [api]
+volumes:
+ a05-db:
+ a05-runtime:
+ a05-config:

@@ -1,0 +1,68 @@
+{
+  "note": "由 tools/bake-device-nodes.mjs 生成：把 33 台演示设备挂到历史管网节点上。前 18 台是管网节点（IN/TA/TB/PA/PB/NO），后 15 台是仪表（N1/N2 声学相关仪对、PC/PD/PE 追加压力计），仪表按「贴近宿主分支 + 满足最小间距」选点。改选点规则后请重跑脚本。",
+  "source": "/models/3dtiles/pipes_web.json",
+  "zones": [
+    {
+      "zoneId": 1,
+      "prefix": "DC01",
+      "label": "鄞州",
+      "anchorM": [
+        700,
+        0
+      ]
+    },
+    {
+      "zoneId": 2,
+      "prefix": "XC02",
+      "label": "海曙",
+      "anchorM": [
+        -700,
+        0
+      ]
+    },
+    {
+      "zoneId": 3,
+      "prefix": "NC03",
+      "label": "奉化",
+      "anchorM": [
+        0,
+        -380
+      ]
+    }
+  ],
+  "devices": {
+    "DC01-IN": 178,
+    "DC01-TA": 141,
+    "DC01-TB": 251,
+    "DC01-PA": 294,
+    "DC01-PB": 151,
+    "DC01-NO": 164,
+    "DC01-N1": 167,
+    "DC01-N2": 153,
+    "DC01-PC": 156,
+    "DC01-PD": 166,
+    "DC01-PE": 142,
+    "XC02-IN": 209,
+    "XC02-TA": 247,
+    "XC02-TB": 240,
+    "XC02-PA": 78,
+    "XC02-PB": 211,
+    "XC02-NO": 194,
+    "XC02-N1": 210,
+    "XC02-N2": 246,
+    "XC02-PC": 212,
+    "XC02-PD": 205,
+    "XC02-PE": 208,
+    "NC03-IN": 430,
+    "NC03-TA": 414,
+    "NC03-TB": 332,
+    "NC03-PA": 456,
+    "NC03-PB": 464,
+    "NC03-NO": 410,
+    "NC03-N1": 411,
+    "NC03-N2": 413,
+    "NC03-PC": 444,
+    "NC03-PD": 403,
+    "NC03-PE": 443
+  }
+}

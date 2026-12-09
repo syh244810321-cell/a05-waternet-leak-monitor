@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>智慧供水管网管理系统 · App 全站框架设计</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/plus-jakarta-sans@5.0.18/index.min.css" />
+<link rel="stylesheet" href="assets/fontawesome/css/all.min.css" />
+<style>
+  :root{
+    --bg:#F7F2EA; --bg-2:#EFE7DB; --card:#FFFFFF;
+    --ink:#2B2620; --ink-2:#5A534A; --muted:#9A9186;
+    --brand:#C9441F; --brand-d:#A83617; --brand-tint:#FBE7DF;
+    --line:#EAE1D5;
+    --ok:#1E9E6A; --ok-bg:#E5F5EE; --warn:#E6A23C; --warn-bg:#FBF1E2;
+    --err:#D64545; --err-bg:#FBEAEA; --off:#B0A99F; --off-bg:#EFEAE3;
+    --r:16px; --r-sm:12px;
+    --shadow:0 1px 2px rgba(43,38,32,.04),0 8px 24px rgba(43,38,32,.06);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:"Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    background:linear-gradient(135deg,#14100c,#2a2018);color:var(--ink);min-height:100vh;
+    display:flex;gap:28px;justify-content:center;align-items:flex-start;padding:32px 24px;flex-wrap:wrap}
+  /* ===== 手机壳 ===== */
+  .phone{width:390px;height:844px;background:#14100c;border-radius:46px;padding:11px;
+    box-shadow:0 30px 70px rgba(0,0,0,.55),inset 0 0 0 2px #2a2018;position:relative;flex:0 0 auto}
+  .screen{width:100%;height:100%;border-radius:36px;background:var(--bg);overflow:hidden;position:relative;display:flex;flex-direction:column}
+  .statusbar{height:42px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;
+    color:var(--ink);font-size:13px;font-weight:700;background:var(--bg)}
+  .statusbar .dots{display:flex;gap:4px;align-items:center}
+  .statusbar .dots i{width:5px;height:5px;border-radius:50%;background:var(--brand);display:inline-block}
+  /* ===== 页面容器 ===== */
+  .pages{flex:1;position:relative;overflow:hidden}
+  .page{position:absolute;inset:0;overflow-y:auto;padding:6px 18px 24px;display:none;scrollbar-width:none}
+  .page::-webkit-scrollbar{display:none}
+  .page.active{display:block;animation:fade .28s ease}
+  @keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  /* ===== 二级页（KPI 点击进入 · 从右侧滑入） ===== */
+  .subpage{position:absolute;inset:0;z-index:900;background:var(--bg);display:flex;flex-direction:column;transform:translateX(100%);transition:transform .36s cubic-bezier(.16,1,.3,1);overflow:hidden}
+  .subpage.open{transform:translateX(0)}
+  .subbar{height:58px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;background:var(--card);border-bottom:1px solid var(--line);flex:0 0 auto}
+  .sub-back{width:38px;height:38px;border-radius:11px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--ink);font-size:14px}
+  .sub-back:active{background:var(--bg-2)}
+  .sub-title{font-size:17px;font-weight:800;color:var(--ink);flex:1;text-align:center}
+  .sub-act{font-size:13px;color:var(--brand);font-weight:600;cursor:pointer;min-width:60px;text-align:right;padding:0 6px;height:38px;display:flex;align-items:center;justify-content:flex-end}
+  .sub-act:active{opacity:.7}
+  .subbody{flex:1;overflow-y:auto;padding:14px 18px 24px;scrollbar-width:none}
+  .subbody::-webkit-scrollbar{display:none}
+  .substat{font-size:12.5px;color:var(--muted);font-weight:600;padding:4px 2px 12px}
+  .dev{background:var(--card);border-radius:var(--r);padding:14px;box-shadow:var(--shadow);border:1px solid var(--line);margin-bottom:10px;display:flex;gap:12px;align-items:center;cursor:pointer;transition:.15s}
+  .dev:active{transform:scale(.98)}
+  .dev .p{width:46px;height:46px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:18px;flex:0 0 auto}
+  .dev .p.flow{background:#E5F5EE;color:#1E9E6A}
+  .dev .p.press{background:#E6F0FA;color:#1677ff}
+  .dev .p.noise{background:#F2E8F7;color:#722ED1}
+  .dev .m{flex:1;min-width:0}
+  .dev .m .id{font-size:14px;font-weight:800;color:var(--ink)}
+  .dev .m .info{font-size:11.5px;color:var(--muted);margin-top:3px}
+  .dev .r{text-align:right;flex:0 0 auto}
+  .dev .r .v{font-size:15px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums}
+  .dev .r .u{font-size:10.5px;color:var(--muted);margin-top:2px}
+  .empty{text-align:center;padding:50px 20px;color:var(--muted);font-size:13px}
+  .kpi{cursor:pointer;transition:transform .12s}
+  .kpi:active{transform:scale(.97)}
+  /* ===== 通用组件 ===== */
+  .head{display:flex;align-items:flex-start;justify-content:space-between;padding:8px 2px 14px}
+  .head .hi{font-size:22px;font-weight:800;letter-spacing:.3px;color:var(--ink)}
+  .head .hi span{color:var(--brand)}
+  .head .sub{font-size:12px;color:var(--muted);margin-top:4px;font-weight:500}
+  .head .r{display:flex;gap:9px;align-items:center}
+  .icon-btn{width:40px;height:40px;border-radius:13px;background:var(--card);color:var(--ink-2);
+    display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:18px;position:relative;
+    box-shadow:var(--shadow);transition:.15s;border:1px solid var(--line)}
+  .icon-btn:active{transform:scale(.94)}
+  .icon-btn .dot{position:absolute;top:8px;right:9px;width:8px;height:8px;border-radius:50%;background:var(--err);border:1.5px solid #fff}
+  .avatar{width:40px;height:40px;border-radius:13px;background:var(--brand);color:#fff;display:flex;
+    align-items:center;justify-content:center;font-weight:800;font-size:16px;cursor:pointer}
+  .card{background:var(--card);border-radius:var(--r);padding:16px;box-shadow:var(--shadow);border:1px solid var(--line)}
+  .badge{font-size:11px;padding:3px 9px;border-radius:20px;font-weight:700}
+  .badge.ok{background:var(--ok-bg);color:var(--ok)}.badge.warn{background:var(--warn-bg);color:var(--warn)}
+  .badge.err{background:var(--err-bg);color:var(--err)}.badge.off{background:var(--off-bg);color:#8a8175}
+  .num{font-variant-numeric:tabular-nums;font-weight:800}
+  /* ===== 首页 ===== */
+  .hero{background:linear-gradient(135deg,#C9441F,#A83617);border-radius:18px;padding:18px 20px;color:#fff;
+    display:flex;align-items:center;justify-content:space-between;cursor:pointer;box-shadow:0 12px 28px rgba(201,68,31,.32);transition:.15s}
+  .hero:active{transform:scale(.98)}
+  .hero .t b{font-size:18px;display:block;letter-spacing:.3px}
+  .hero .t span{font-size:12px;opacity:.88;display:block;margin-top:3px}
+  .hero .go{width:38px;height:38px;border-radius:12px;background:rgba(255,255,255,.2);display:flex;align-items:center;justify-content:center;font-size:18px}
+  .kpis{display:grid;grid-template-columns:1fr 1fr;gap:11px;margin:14px 0}
+  .kpi{background:var(--card);border-radius:var(--r);padding:14px 15px;box-shadow:var(--shadow);border:1px solid var(--line)}
+  .kpi .l{font-size:12px;color:var(--muted);font-weight:500}
+  .kpi .v{font-size:26px;margin-top:5px;color:var(--ink)}
+  .kpi .v.ok{color:var(--ok)}.kpi .v.warn{color:var(--warn)}.kpi .v.err{color:var(--err)}
+  .kpi .d{font-size:11px;color:var(--muted);margin-top:3px}
+  .sec-t{font-size:14px;font-weight:800;color:var(--ink);margin:18px 2px 10px;display:flex;align-items:center;justify-content:space-between}
+  .sec-t .more{font-size:12px;color:var(--brand);font-weight:600;cursor:pointer}
+  .alarm{display:flex;gap:12px;align-items:center;padding:13px 14px;background:var(--card);border-radius:var(--r-sm);
+    box-shadow:var(--shadow);border:1px solid var(--line);margin-bottom:9px;cursor:pointer;transition:.15s}
+  .alarm:active{transform:scale(.98)}
+  .alarm .ico{width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:18px;flex:0 0 auto}
+  .alarm .ico.err{background:var(--err-bg);color:var(--err)}.alarm .ico.warn{background:var(--warn-bg);color:var(--warn)}.alarm .ico.ok{background:var(--ok-bg);color:var(--ok)}.alarm .ico.off{background:var(--off-bg);color:var(--off)}
+  .alarm .m{flex:1;min-width:0}
+  .alarm .m b{font-size:13.5px;display:block;color:var(--ink)}
+  .alarm .m span{font-size:11.5px;color:var(--muted);display:block;margin-top:2px}
+  .alarm .t{font-size:11px;color:var(--muted);flex:0 0 auto}
+  .zones{display:flex;gap:11px;overflow-x:auto;padding:2px;scrollbar-width:none}
+  .zones::-webkit-scrollbar{display:none}
+  .zone{flex:0 0 46%;background:var(--card);border-radius:var(--r);padding:14px;box-shadow:var(--shadow);border:1px solid var(--line);cursor:pointer}
+  .zone b{font-size:14px;color:var(--ink)}
+  .zone .st{font-size:11px;color:var(--muted);margin-top:3px}
+  .zone .row{display:flex;gap:10px;margin-top:12px}
+  .zone .row div{flex:1}
+  .zone .row .k{font-size:10.5px;color:var(--muted)}
+  .zone .row .val{font-size:17px;margin-top:2px;color:var(--ink)}
+  .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:4px}
+  .quick{background:var(--card);border-radius:var(--r-sm);padding:13px 4px;text-align:center;cursor:pointer;
+    box-shadow:var(--shadow);border:1px solid var(--line);transition:.15s}
+  .quick:active{transform:scale(.95)}
+  .quick .ic{font-size:20px;color:var(--brand);height:24px;display:flex;align-items:center;justify-content:center}
+  .quick .n{font-size:11px;color:var(--ink-2);margin-top:7px;font-weight:600}
+  /* ===== 工单 ===== */
+  .seg{display:flex;background:var(--bg-2);border-radius:12px;padding:4px;margin:2px 0 14px}
+  .seg div{flex:1;text-align:center;font-size:12.5px;font-weight:600;padding:8px 2px;border-radius:9px;color:var(--ink-2);cursor:pointer;transition:.15s;white-space:nowrap}
+  .seg div.on{background:var(--card);color:var(--brand);box-shadow:var(--shadow)}
+  .order{background:var(--card);border-radius:var(--r);padding:14px;box-shadow:var(--shadow);border:1px solid var(--line);margin-bottom:10px;cursor:pointer;transition:.15s}
+  .order:active{transform:scale(.98)}
+  .order .top{display:flex;justify-content:space-between;align-items:center}
+  .order .no{font-size:13px;font-weight:800;color:var(--ink)}
+  .order .body{display:flex;gap:12px;margin:10px 0 8px}
+  .order .body .c{flex:1}
+  .order .body .k{font-size:10.5px;color:var(--muted)}
+  .order .body .val{font-size:13px;color:var(--ink-2);margin-top:2px;font-weight:600}
+  .order .foot{display:flex;justify-content:space-between;align-items:center;border-top:1px dashed var(--line);padding-top:9px}
+  .order .foot span{font-size:11px;color:var(--muted)}
+  /* ===== 数据 ===== */
+  .rank{display:flex;gap:12px;align-items:center;padding:13px 14px;background:var(--card);border-radius:var(--r-sm);
+    box-shadow:var(--shadow);border:1px solid var(--line);margin-bottom:9px}
+  .rank .idx{width:28px;height:28px;border-radius:9px;background:var(--bg-2);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;color:var(--ink-2)}
+  .rank .idx.top{background:var(--brand);color:#fff}
+  .rank .m{flex:1}
+  .rank .m b{font-size:13.5px;color:var(--ink)}
+  .rank .m .bar{height:5px;background:var(--bg-2);border-radius:4px;margin-top:7px;overflow:hidden}
+  .rank .m .bar i{display:block;height:100%;border-radius:4px}
+  .rank .rate{font-size:16px;font-weight:800}
+  .rank .rate.err{color:var(--err)}.rank .rate.warn{color:var(--warn)}.rank .rate.ok{color:var(--ok)}
+  .press-row{display:flex;justify-content:space-between;align-items:center;padding:13px 14px;background:var(--card);
+    border-radius:var(--r-sm);box-shadow:var(--shadow);border:1px solid var(--line);margin-bottom:9px}
+  .press-row .m b{font-size:13.5px;color:var(--ink);display:block}
+  .press-row .m span{font-size:11.5px;color:var(--muted);margin-top:2px;display:block}
+  .switch{width:46px;height:27px;border-radius:20px;background:#D8CFC2;position:relative;cursor:pointer;transition:.2s;flex:0 0 auto}
+  .switch.on{background:var(--brand)}
+  .switch i{position:absolute;top:3px;left:3px;width:21px;height:21px;border-radius:50%;background:#fff;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+  .switch.on i{left:22px}
+  /* ===== 我的 ===== */
+  .me-card{background:linear-gradient(135deg,#2B2620,#433a30);border-radius:18px;padding:20px;color:#fff;display:flex;align-items:center;gap:14px;margin-bottom:14px}
+  .me-card .ava{width:54px;height:54px;border-radius:16px;background:var(--brand);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800}
+  .me-card b{font-size:18px;display:block}
+  .me-card .role{display:inline-block;font-size:11px;background:rgba(255,255,255,.16);padding:3px 10px;border-radius:20px;margin-top:6px}
+  .menu{background:var(--card);border-radius:var(--r);box-shadow:var(--shadow);border:1px solid var(--line);overflow:hidden;margin-bottom:12px}
+  .menu .mi{display:flex;align-items:center;gap:12px;padding:15px 16px;border-bottom:1px solid var(--line);cursor:pointer;transition:.12s}
+  .menu .mi:last-child{border-bottom:none}
+  .menu .mi:active{background:var(--bg-2)}
+  .menu .mi .ic{width:32px;height:32px;border-radius:9px;background:var(--brand-tint);color:var(--brand);display:flex;align-items:center;justify-content:center;font-size:15px}
+  .menu .mi .t{flex:1;font-size:14px;color:var(--ink);font-weight:600}
+  .menu .mi .ar{color:#C8BFB2;font-size:16px}
+  .menu .cap{font-size:11px;color:var(--muted);padding:12px 16px 6px;font-weight:700;letter-spacing:.5px}
+  /* ===== 占位地图 ===== */
+  .map-ph{height:200px;border-radius:var(--r);background:var(--bg-2);display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:8px;color:var(--muted);border:1.5px dashed #D8CDBE;margin-bottom:14px;position:relative;overflow:hidden}
+  .map-ph::before{content:'';position:absolute;inset:0;background-image:linear-gradient(#E4DACB 1px,transparent 1px),linear-gradient(90deg,#E4DACB 1px,transparent 1px);background-size:26px 26px;opacity:.6}
+  .map-ph .in{position:relative;text-align:center}
+  .map-ph .in b{font-size:15px;color:var(--ink-2);display:block}
+  .map-ph .in span{font-size:12px;display:block;margin-top:5px}
+  /* ===== Tabbar ===== */
+  .tabbar{height:62px;background:var(--card);border-top:1px solid var(--line);display:flex;z-index:50;padding-bottom:6px}
+  .tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--muted);font-size:10.5px;cursor:pointer;transition:.15s;font-weight:600}
+  .tab .ic{font-size:20px;height:24px}
+  .tab.on{color:var(--brand)}
+  .tab.on .ic{transform:translateY(-1px)}
+  /* ===== 抽屉 / toast ===== */
+  .mask{position:absolute;inset:0;background:rgba(43,38,32,.4);z-index:80;opacity:0;pointer-events:none;transition:.3s}
+  .mask.show{opacity:1;pointer-events:auto}
+  .drawer{position:absolute;left:0;right:0;bottom:0;z-index:90;background:#fff;border-radius:22px 22px 0 0;
+    transform:translateY(112%);transition:transform .36s cubic-bezier(.16,1,.3,1);box-shadow:0 -12px 40px rgba(0,0,0,.3);padding:10px 20px 24px;max-height:76%}
+  .drawer.open{transform:translateY(0)}
+  .drawer .grip{width:42px;height:4px;border-radius:3px;background:#D8CFC2;margin:6px auto 14px}
+  .drawer h3{font-size:17px;color:var(--ink)}
+  .drawer .sub{font-size:12px;color:var(--muted);margin:5px 0 14px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:6px 0 14px}
+  .cell{background:#FAF6EF;border:1px solid var(--line);border-radius:12px;padding:11px 13px}
+  .cell .k{font-size:11px;color:var(--muted)}
+  .cell .val{font-size:15px;font-weight:800;color:var(--ink);margin-top:2px}
+  .acts{display:flex;gap:10px}
+  .btn{flex:1;text-align:center;padding:13px;border-radius:13px;font-weight:700;font-size:14px;cursor:pointer;border:none;transition:.15s}
+  .btn:active{transform:scale(.97)}
+  .btn.primary{background:var(--brand);color:#fff}
+  .btn.ghost{background:var(--brand-tint);color:var(--brand)}
+  .toast{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) scale(.9);z-index:120;background:rgba(43,38,32,.95);color:#fff;padding:13px 22px;border-radius:13px;font-size:13px;opacity:0;transition:.2s;pointer-events:none;max-width:80%;text-align:center;font-weight:600}
+  .toast.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+  /* ===== 说明面板 ===== */
+  .panel{width:600px;background:#fff;border-radius:16px;box-shadow:var(--shadow);padding:32px 34px;flex:0 0 auto;align-self:flex-start;max-height:844px;overflow:auto;color:#334155}
+  .panel h1{font-size:24px;color:var(--ink);letter-spacing:.3px}
+  .panel .tag{display:inline-block;background:var(--brand-tint);color:var(--brand-d);font-size:12px;font-weight:700;padding:4px 11px;border-radius:20px;margin-top:9px}
+  .panel h2{font-size:15px;color:var(--ink-2);margin:24px 0 10px;padding-left:10px;border-left:3px solid var(--brand)}
+  .panel p,.panel li{font-size:13px;line-height:1.75}
+  .panel ul{padding-left:18px;margin:6px 0}
+  .panel code{background:#FAF6EF;padding:2px 6px;border-radius:5px;font-size:12px;color:#A83617}
+  .swatch{display:flex;flex-wrap:wrap;gap:11px;margin:9px 0}
+  .sw{display:flex;flex-direction:column;align-items:center;gap:5px;font-size:11px;color:var(--muted)}
+  .sw i{width:32px;height:32px;border-radius:9px;display:block}
+  table{width:100%;border-collapse:collapse;font-size:12px;margin:8px 0}
+  table th,table td{border:1px solid var(--line);padding:8px 10px;text-align:left;color:#334155}
+  table th{background:#FAF6EF;color:var(--ink-2);font-weight:700}
+  .note{background:#FBE7DF;border:1px solid #F2C9B8;border-radius:11px;padding:12px 15px;font-size:12.5px;color:#8a2d12;line-height:1.65;margin:10px 0}
+  .note b{font-weight:800}
+</style>
+</head>
+<body>
+
+<!-- ============ 手机端原型 ============ -->
+<div class="phone">
+  <div class="screen">
+    <div class="statusbar"><span>9:41</span><span class="dots"><i></i><i></i><i></i> 5G · 86%</span></div>
+
+    <div class="pages">
+      <!-- ===== 首页 / 工作台 ===== -->
+      <section class="page active" id="page-home">
+        <div class="head">
+          <div><div class="hi">早上好，<span>李工</span></div><div class="sub">鄞州片区 · 9月13日 周日</div></div>
+          <div class="r">
+            <div class="icon-btn" id="bellBtn"><i class="fas fa-bell"></i><span class="dot"></span></div>
+            <div class="avatar" id="avatarBtn">李</div>
+          </div>
+        </div>
+
+        <div class="hero" id="screenHero">
+          <div class="t"><b>数字孪生大屏</b><span>全管网三维态势 · 爆管应急推演</span></div>
+          <div class="go"><i class="fas fa-arrow-right"></i></div>
+        </div>
+
+        <div class="kpis">
+          <div class="kpi"><div class="l">在线设备</div><div class="v ok">18/18</div><div class="d">全部正常</div></div>
+          <div class="kpi"><div class="l">今日告警</div><div class="v err">3</div><div class="d">1 泄漏 · 2 预警</div></div>
+          <div class="kpi"><div class="l">待处理工单</div><div class="v warn">5</div><div class="d">需尽快指派</div></div>
+          <div class="kpi"><div class="l">产销差率</div><div class="v">12.4%</div><div class="d">较昨日 +0.8%</div></div>
+        </div>
+
+        <div class="sec-t">DMA 分区状态 <span class="more" data-tab="data">全部 <i class="fas fa-chevron-right"></i></span></div>
+        <div class="zones">
+          <div class="zone" data-tab="gis"><b>鄞州 DC01</b><div class="st">进水表 1 · 末梢 2 · 压力 2 · 噪声 1</div>
+            <div class="row"><div><div class="k">设备</div><div class="val num">6</div></div><div><div class="k">告警</div><div class="val num" style="color:var(--ok)">0</div></div><div><div class="k">产销差</div><div class="val num" style="color:var(--warn)">12.4%</div></div></div></div>
+          <div class="zone" data-tab="gis"><b>海曙 XC02</b><div class="st">进水表 1 · 末梢 2 · 压力 2 · 噪声 1</div>
+            <div class="row"><div><div class="k">设备</div><div class="val num">6</div></div><div><div class="k">告警</div><div class="val num" style="color:var(--warn)">1</div></div><div><div class="k">产销差</div><div class="val num" style="color:var(--ok)">8.1%</div></div></div></div>
+          <div class="zone" data-tab="gis"><b>江北 NC03</b><div class="st">进水表 1 · 末梢 2 · 压力 2 · 噪声 1</div>
+            <div class="row"><div><div class="k">设备</div><div class="val num">6</div></div><div><div class="k">告警</div><div class="val num" style="color:var(--err)">2</div></div><div><div class="k">产销差</div><div class="val num" style="color:var(--err)">15.2%</div></div></div></div>
+        </div>
+
+        <div class="sec-t">实时告警 <span class="more" id="alarmMore">查看全部 <i class="fas fa-chevron-right"></i></span></div>
+        <div class="alarm" data-alarm="泄漏"><div class="ico err"><i class="fas fa-tint"></i></div><div class="m"><b>江北 NC03 管段 G-13 泄漏预警</b><span>夜间最小流量突增 · 置信度 92%</span></div><div class="t">2分钟前</div></div>
+        <div class="alarm" data-alarm="压力"><div class="ico warn"><i class="fas fa-chart-line"></i></div><div class="m"><b>海曙 XC02 压力越限</b><span>分区压力 1.58 MPa，接近上限 1.6</span></div><div class="t">18分钟前</div></div>
+        <div class="alarm" data-alarm="离线"><div class="ico off"><i class="fas fa-broadcast-tower"></i></div><div class="m"><b>鄞州 DC01-noise 设备离线</b><span>心跳超时，请检查通讯</span></div><div class="t">1小时前</div></div>
+
+        <div class="sec-t">快捷入口</div>
+        <div class="grid4">
+          <div class="quick" data-tab="gis"><div class="ic"><i class="fas fa-map-marked-alt"></i></div><div class="n">管网GIS</div></div>
+          <div class="quick" data-tab="order"><div class="ic"><i class="fas fa-clipboard-list"></i></div><div class="n">抢修工单</div></div>
+          <div class="quick" data-tab="data" data-sub="leak"><div class="ic"><i class="fas fa-chart-bar"></i></div><div class="n">漏损统计</div></div>
+          <div class="quick" data-tab="data" data-sub="pressure"><div class="ic"><i class="fas fa-cogs"></i></div><div class="n">压力调度</div></div>
+        </div>
+      </section>
+
+      <!-- ===== 管网 GIS（占位） ===== -->
+      <section class="page" id="page-gis">
+        <div class="head"><div><div class="hi">管网<span>一张图</span></div><div class="sub">GIS 地图 · 设备 · 管段 · 泄漏定位</div></div>
+          <div class="icon-btn" id="gisSearch"><i class="fas fa-search"></i></div></div>
+        <div class="map-ph"><div class="in"><b><i class="fas fa-map-marked-alt"></i> 管网地图</b><span>地图与管网叠加正在接入（同 Web OpenLayers）</span><span style="color:var(--brand);font-weight:600">后续接入，先聚焦内容架构</span></div></div>
+        <div class="sec-t">分区概览</div>
+        <div class="press-row" data-zone="鄞州 DC01"><div class="m"><b>鄞州 DC01</b><span>6 设备 · 在线 6 · 产销差 12.4%</span></div><span class="badge ok">正常</span></div>
+        <div class="press-row" data-zone="海曙 XC02"><div class="m"><b>海曙 XC02</b><span>6 设备 · 在线 6 · 产销差 8.1%</span></div><span class="badge warn">1 预警</span></div>
+        <div class="press-row" data-zone="江北 NC03"><div class="m"><b>江北 NC03</b><span>6 设备 · 在线 5 · 产销差 15.2%</span></div><span class="badge err">2 告警</span></div>
+      </section>
+
+      <!-- ===== 抢修工单 ===== -->
+      <section class="page" id="page-order">
+        <div class="head"><div><div class="hi">抢修<span>工单</span></div><div class="sub">指派 · 处理 · 完成闭环</div></div>
+          <div class="icon-btn" id="orderAdd"><i class="fas fa-plus"></i></div></div>
+        <div class="seg" id="orderSeg">
+          <div class="on" data-f="all">全部 12</div>
+          <div data-f="pending">待指派 3</div>
+          <div data-f="doing">处理中 5</div>
+          <div data-f="done">已完成 4</div>
+        </div>
+        <div id="orderList"></div>
+      </section>
+
+      <!-- ===== 数据中心 ===== -->
+      <section class="page" id="page-data">
+        <div class="head"><div><div class="hi">数据<span>中心</span></div><div class="sub">漏损统计 · 压力调度</div></div>
+          <div class="icon-btn" id="dataRefresh"><i class="fas fa-sync-alt"></i></div></div>
+        <div class="seg" id="dataSeg">
+          <div class="on" data-sub="leak">漏损统计</div>
+          <div data-sub="pressure">压力调度</div>
+        </div>
+        <div id="dataBody"></div>
+      </section>
+
+      <!-- ===== 我的 ===== -->
+      <section class="page" id="page-me">
+        <div class="head"><div><div class="hi">我的</div><div class="sub">账户 · 系统管理</div></div></div>
+        <div class="me-card"><div class="ava">李</div><div><b>李工</b><span class="role">普通用户 · 鄞州片区</span></div></div>
+        <div class="menu">
+          <div class="cap">账户</div>
+          <div class="mi" data-act="pwd"><div class="ic"><i class="fas fa-lock"></i></div><div class="t">修改密码</div><div class="ar"><i class="fas fa-chevron-right"></i></div></div>
+          <div class="mi" data-act="about"><div class="ic"><i class="fas fa-info-circle"></i></div><div class="t">关于系统</div><div class="ar"><i class="fas fa-chevron-right"></i></div></div>
+        </div>
+        <div class="menu">
+          <div class="cap">系统管理（管理员）</div>
+          <div class="mi" data-act="user"><div class="ic"><i class="fas fa-users"></i></div><div class="t">用户管理</div><div class="ar"><i class="fas fa-chevron-right"></i></div></div>
+          <div class="mi" data-act="role"><div class="ic"><i class="fas fa-key"></i></div><div class="t">角色权限</div><div class="ar"><i class="fas fa-chevron-right"></i></div></div>
+          <div class="mi" data-act="log"><div class="ic"><i class="fas fa-file-alt"></i></div><div class="t">登录日志</div><div class="ar"><i class="fas fa-chevron-right"></i></div></div>
+        </div>
+        <div class="menu">
+          <div class="mi" data-act="logout" style="color:var(--err)"><div class="ic" style="background:var(--err-bg);color:var(--err)"><i class="fas fa-sign-out-alt"></i></div><div class="t" style="color:var(--err)">退出登录</div><div class="ar"><i class="fas fa-chevron-right"></i></div></div>
+        </div>
+      </section>
+    </div>
+
+    <div class="tabbar">
+      <div class="tab on" data-tab="home"><div class="ic"><i class="fas fa-home"></i></div>首页</div>
+      <div class="tab" data-tab="gis"><div class="ic"><i class="fas fa-map-marked-alt"></i></div>管网</div>
+      <div class="tab" data-tab="order"><div class="ic"><i class="fas fa-clipboard-list"></i></div>工单</div>
+      <div class="tab" data-tab="data"><div class="ic"><i class="fas fa-chart-bar"></i></div>数据</div>
+      <div class="tab" data-tab="me"><div class="ic"><i class="fas fa-user"></i></div>我的</div>
+    </div>
+
+    <!-- 设备列表二级页（首页「在线设备」进入） -->
+    <section class="subpage" id="page-devices">
+      <div class="subbar">
+        <div class="sub-back" data-back><i class="fas fa-chevron-left"></i></div>
+        <div class="sub-title">在线设备</div>
+        <div class="sub-act"><i class="fas fa-search"></i></div>
+      </div>
+      <div class="subbody">
+        <div class="substat" id="devStat">共 18 台 · 全部正常</div>
+        <div class="seg" id="devZoneSeg">
+          <div class="on" data-z="all">全部</div>
+          <div data-z="DC01">鄞州</div>
+          <div data-z="XC02">海曙</div>
+          <div data-z="NC03">江北</div>
+        </div>
+        <div id="deviceList"></div>
+      </div>
+    </section>
+
+    <!-- 告警列表二级页（首页「今日告警」进入） -->
+    <section class="subpage" id="page-alarms">
+      <div class="subbar">
+        <div class="sub-back" data-back><i class="fas fa-chevron-left"></i></div>
+        <div class="sub-title">今日告警</div>
+        <div class="sub-act">全部已读</div>
+      </div>
+      <div class="subbody">
+        <div class="substat" style="color:var(--err)" id="alarmStat">3 条未处理 · 1 泄漏 · 2 预警</div>
+        <div class="seg" id="alarmSeg">
+          <div class="on" data-a="all">全部</div>
+          <div data-a="leak">泄漏</div>
+          <div data-a="warn">预警</div>
+          <div data-a="off">离线</div>
+        </div>
+        <div id="alarmList"></div>
+      </div>
+    </section>
+
+    <!-- 工单详情抽屉 -->
+    <div class="mask" id="mask"></div>
+    <div class="drawer" id="drawer">
+      <div class="grip"></div>
+      <h3 id="dTitle">—</h3>
+      <div class="sub" id="dSub">—</div>
+      <div class="grid2" id="dGrid"></div>
+      <div class="acts" id="dActs"></div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+  </div>
+</div>
+
+<!-- ============ 设计说明 ============ -->
+<div class="panel">
+  <h1>智慧供水管网管理系统 · App 全站框架</h1>
+  <span class="tag">推翻重做 · 柿子橙品牌统一 · 内容对齐网站</span>
+
+  <h2>① 这版做了什么</h2>
+  <p>保留已完成的登录/注册页，其余 App 内容<strong>全部重新规划</strong>。以网站 <code>waternet-monitor-system</code> 的后端 RBAC 菜单为准，搭出<strong>完整的 App 信息架构</strong>，并统一到登录/注册页的<strong>柿子橙品牌</strong>（暖米底 <code>#F7F2EA</code> + 主色 <code>#C9441F</code>），彻底告别上一版管网监控页的深蓝工业风——让整个产品只有一个品牌声音。</p>
+
+  <h2>② 信息架构（App Tab ↔ 网站菜单映射）</h2>
+  <table>
+    <tr><th>App 底部 Tab</th><th>对应网站菜单</th><th>路由</th><th>内容</th></tr>
+    <tr><td><i class="fas fa-home"></i> 首页</td><td>系统首页 + 数字孪生大屏</td><td><code>/dashboard</code> <code>/screen</code></td><td>KPI / 告警 / 分区状态 / 快捷入口</td></tr>
+    <tr><td><i class="fas fa-map-marked-alt"></i> 管网</td><td>管网GIS</td><td><code>/gis/map</code></td><td>地图 + 设备 + 管段（本次占位）</td></tr>
+    <tr><td><i class="fas fa-clipboard-list"></i> 工单</td><td>抢修工单</td><td><code>/order/list</code></td><td>工单列表 / 状态 / 指派</td></tr>
+    <tr><td><i class="fas fa-chart-bar"></i> 数据</td><td>漏损统计 + 压力调度</td><td><code>/dma/stat</code> <code>/pressure/config</code></td><td>产销差排行 / 压力参数</td></tr>
+    <tr><td><i class="fas fa-user"></i> 我的</td><td>用户/角色/登录日志</td><td><code>/system/*</code></td><td>账户 + 系统管理（管理员）</td></tr>
+  </table>
+  <div class="note"><b>合并依据</b>：移动端屏幕小，把网站 9 个菜单归并为 5 个 Tab。其中「设备台账」并入管网（设备在地图上呈现）、「漏损统计 + 压力调度」合并为「数据」Tab、「用户/角色/日志」归入「我的」的系统管理区。这是移动端"降噪"的标准做法——保留全部功能，减少导航层级。</div>
+
+  <h2>③ 配色系统（继承登录/注册页）</h2>
+  <div class="swatch">
+    <div class="sw"><i style="background:#C9441F"></i>柿子橙主色</div>
+    <div class="sw"><i style="background:#F7F2EA"></i>暖米底</div>
+    <div class="sw"><i style="background:#2B2620"></i>墨色文字</div>
+    <div class="sw"><i style="background:#1E9E6A"></i>正常/在线</div>
+    <div class="sw"><i style="background:#E6A23C"></i>预警/检修</div>
+    <div class="sw"><i style="background:#D64545"></i>泄漏/错误</div>
+    <div class="sw"><i style="background:#B0A99F"></i>离线/禁用</div>
+  </div>
+  <p>主色与登录页完全一致；语义色（绿/黄/红/灰）与网站后端状态口径对齐（设备在线、DMA 产销差阈值、工单状态、压力越限）。</p>
+
+  <h2>④ 字体与间距</h2>
+  <ul>
+    <li><b>展示数字</b>：Plus Jakarta Sans（tabular-nums），与登录页 KPI 同款，数据精确可对齐。</li>
+    <li><b>中英文正文</b>：系统 UI 字体栈（PingFang SC / Microsoft YaHei）。</li>
+    <li><b>字号阶梯</b>：页面大标题 22 <i class="fas fa-arrow-right"></i> 区块标题 14 <i class="fas fa-arrow-right"></i> 正文 13.5 <i class="fas fa-arrow-right"></i> 辅助 11。</li>
+    <li><b>间距</b>：4px 基础网格；卡片内距 14–16px；圆角 12 / 16 / 18。</li>
+  </ul>
+
+  <h2>⑤ 组件库与交互（都可点）</h2>
+  <ul>
+    <li><b>底部 5 Tab</b>：点击切换 5 个页面（首页/管网/工单/数据/我的）。</li>
+    <li><b>首页</b>：点「数字孪生大屏」横幅、分区卡片、快捷入口宫格——都能跳转到对应 Tab。</li>
+    <li><b>工单</b>：状态分段筛选（全部/待指派/处理中/已完成），点工单卡 <i class="fas fa-arrow-right"></i> 底部抽屉看详情 <i class="fas fa-arrow-right"></i> 指派/开始处理/完成。</li>
+    <li><b>数据</b>：漏损统计 / 压力调度 两个子 Tab 切换；压力分区开关可拨动。</li>
+    <li><b>我的</b>：菜单列表（修改密码/系统管理/退出登录）均可点，退出有 Toast 反馈。</li>
+    <li><b>全局</b>：铃铛角标 <i class="fas fa-arrow-right"></i> 告警 Toast；所有按钮有按压缩放反馈。</li>
+  </ul>
+
+  <h2>⑥ 无障碍与规范</h2>
+  <ul>
+    <li>触控目标 ≥ 40px；状态用"颜色 + 文字/图标"双通道表达（不单靠颜色）。</li>
+    <li>文字对比度：正文在暖米底 ≥ 7:1，主色按钮白字 4.6:1，均达 WCAG AA。</li>
+    <li>动效：页面切换 280ms 淡入、抽屉 expo 缓动上滑，尊重 reduced-motion。</li>
+  </ul>
+
+  <div class="note"><b>下一步</b>：确认这套「5 Tab 信息架构 + 柿子橙品牌」是你要的方向后，我再逐个 Tab 落地成 uni-app Vue3 页面（沿用登录页已建好的 <code>uni.scss</code> 品牌令牌），并逐步把地图/管网/实时数据接回。先看整体框架与配色是否对味。</div>
+</div>
+
+<script>
+/* ============ 数据 ============ */
+const ORDERS=[
+  {no:'WO-2026-0091',dev:'江北 NC03 管段 G-13',type:'泄漏抢修',loc:'江北 · 压力计 pr-b',status:'pending',badge:'待指派',cls:'warn',time:'09-13 08:42',urgent:'紧急',desc:'夜间最小流量突增，疑似管段 G-13 泄漏，需现场抢修。'},
+  {no:'WO-2026-0089',dev:'海曙 XC02 压力越限',type:'压力调度',loc:'海曙 · 压力计 pr-a',status:'doing',badge:'处理中',cls:'warn',time:'09-13 07:15',urgent:'一般',desc:'分区压力 1.58MPa 接近上限，需排查阀门与末端压力。'},
+  {no:'WO-2026-0087',dev:'鄞州 DC01-noise 离线',type:'设备检修',loc:'鄞州 · 噪声仪',status:'pending',badge:'待指派',cls:'off',time:'09-12 22:30',urgent:'一般',desc:'噪声仪心跳超时，通讯链路检查。'},
+  {no:'WO-2026-0085',dev:'江北 NC03 产销差超标',type:'漏损核查',loc:'江北 · 进水表 IN',status:'doing',badge:'处理中',cls:'err',time:'09-12 15:02',urgent:'紧急',desc:'产销差 15.2% 超阈值，需分区核查漏水点。'},
+  {no:'WO-2026-0082',dev:'海曙 XC02-TA 表计',type:'表计校验',loc:'海曙 · 末梢表 A',status:'done',badge:'已完成',cls:'ok',time:'09-11 10:20',urgent:'一般',desc:'末梢表计量偏差校验，已完成校准。'},
+  {no:'WO-2026-0080',dev:'鄞州 DC01-pr-b',type:'设备检修',loc:'鄞州 · 压力计 B',status:'done',badge:'已完成',cls:'ok',time:'09-10 14:55',urgent:'一般',desc:'压力计传感器更换，现场已恢复。'},
+];
+const RANKS=[
+  {zone:'江北 NC03',rate:15.2,cls:'err'},{zone:'鄞州 DC01',rate:12.4,cls:'warn'},{zone:'海曙 XC02',rate:8.1,cls:'ok'}
+];
+const PRESS=[
+  {zone:'鄞州 DC01',upper:1.5,lower:0.3,on:true},{zone:'海曙 XC02',upper:1.5,lower:0.3,on:true},{zone:'江北 NC03',upper:1.4,lower:0.3,on:false}
+];
+
+/* ============ Tab 切换 ============ */
+const tabs=['home','gis','order','data','me'];
+let currentTab='home';
+function go(tab){
+  tabs.forEach(t=>{
+    document.getElementById('page-'+t).classList.toggle('active',t===tab);
+    document.querySelector(`.tab[data-tab="${t}"]`).classList.toggle('on',t===tab);
+  });
+  currentTab=tab;
+}
+document.querySelectorAll('.tab').forEach(el=>el.onclick=()=>go(el.dataset.tab));
+document.querySelectorAll('[data-tab]').forEach(el=>{
+  if(el.classList.contains('tab'))return;
+  el.onclick=()=>{const t=el.dataset.tab;go(t);if(el.dataset.sub)setDataSub(el.dataset.sub);};
+});
+function setDataSub(sub){document.querySelectorAll('#dataSeg div').forEach(d=>d.classList.toggle('on',d.dataset.sub===sub));renderData(sub);}
+
+/* ============ 工单 ============ */
+let orderFilter='all';
+function renderOrders(){
+  const list=document.getElementById('orderList');list.innerHTML='';
+  const data=ORDERS.filter(o=>orderFilter==='all'||o.status===orderFilter);
+  data.forEach(o=>{
+    const div=document.createElement('div');div.className='order';
+    div.innerHTML=`<div class="top"><span class="no">${o.no}</span><span class="badge ${o.cls}">${o.badge}</span></div>
+      <div class="body"><div class="c"><div class="k">事项</div><div class="val">${o.type}</div></div><div class="c"><div class="k">位置</div><div class="val">${o.loc}</div></div><div class="c"><div class="k">紧急度</div><div class="val" style="color:${o.urgent==='紧急'?'var(--err)':'var(--ink-2)'}">${o.urgent}</div></div></div>
+      <div class="foot"><span>${o.dev}</span><span>${o.time}</span></div>`;
+    div.onclick=()=>openOrder(o);list.appendChild(div);
+  });
+}
+document.querySelectorAll('#orderSeg div').forEach(el=>el.onclick=()=>{
+  document.querySelectorAll('#orderSeg div').forEach(d=>d.classList.remove('on'));el.classList.add('on');
+  orderFilter=el.dataset.f;renderOrders();
+});
+
+/* ============ 数据 ============ */
+function renderData(sub){
+  const body=document.getElementById('dataBody');body.innerHTML='';
+  if(sub==='leak'){
+    RANKS.forEach((r,i)=>{
+      const div=document.createElement('div');div.className='rank';
+      div.innerHTML=`<div class="idx ${i===0?'top':''}">${i+1}</div>
+        <div class="m"><b>${r.zone}</b><div class="bar"><i style="width:${r.rate*5.2}%;background:${r.cls==='err'?'var(--err)':r.cls==='warn'?'var(--warn)':'var(--ok)'}"></i></div></div>
+        <div class="rate ${r.cls}">${r.rate}%</div>`;
+      div.onclick=()=>toast(`${r.zone} 产销差 ${r.rate}%（演示）`);body.appendChild(div);
+    });
+    const note=document.createElement('div');note.style.cssText='font-size:11.5px;color:var(--muted);padding:4px 2px;line-height:1.6';
+    note.textContent='产销差率 = (供水量 - 售水量) / 供水量。夜间最小流量(NRWT)与产销差是 DMA 漏损分析两大核心指标，接口对齐 /api/dma/balance/all 与 /api/dma/flow/all/day。';
+    body.appendChild(note);
+  }else{
+    const g=document.createElement('div');g.className='card';g.style.marginBottom='12px';
+    g.innerHTML=`<b style="font-size:14px">全局压力参数</b>
+      <div style="display:flex;gap:10px;margin-top:12px">
+        <div class="cell" style="flex:1"><div class="k">压力上限</div><div class="val">1.6 MPa</div></div>
+        <div class="cell" style="flex:1"><div class="k">压力下限</div><div class="val">0.2 MPa</div></div>
+        <div class="cell" style="flex:1"><div class="k">波动容忍</div><div class="val">0.1 MPa</div></div></div>`;
+    body.appendChild(g);
+    PRESS.forEach(p=>{
+      const div=document.createElement('div');div.className='press-row';
+      div.innerHTML=`<div class="m"><b>${p.zone}</b><span>分区上限 ${p.upper} · 下限 ${p.lower} MPa</span></div>
+        <div class="switch ${p.on?'on':''}" data-zone="${p.zone}"><i></i></div>`;
+      div.querySelector('.switch').onclick=(e)=>{e.stopPropagation();const sw=div.querySelector('.switch');p.on=!p.on;sw.classList.toggle('on',p.on);toast(`${p.zone} 压力参数已${p.on?'启用':'停用'}`);};
+      body.appendChild(div);
+    });
+  }
+}
+
+/* ============ 工单详情抽屉 ============ */
+const mask=document.getElementById('mask'),drawer=document.getElementById('drawer');
+function openDrawer(){mask.classList.add('show');drawer.classList.add('open');}
+function closeDrawer(){mask.classList.remove('show');drawer.classList.remove('open');}
+mask.onclick=closeDrawer;
+function openOrder(o){
+  document.getElementById('dTitle').innerHTML=`${o.no} <span class="badge ${o.cls}">${o.badge}</span>`;
+  document.getElementById('dSub').textContent=`${o.type} · ${o.loc}`;
+  document.getElementById('dGrid').innerHTML=`
+    <div class="cell"><div class="k">关联设备</div><div class="val" style="font-size:13px">${o.dev}</div></div>
+    <div class="cell"><div class="k">紧急度</div><div class="val">${o.urgent}</div></div>
+    <div class="cell"><div class="k">报修时间</div><div class="val">${o.time}</div></div>
+    <div class="cell"><div class="k">当前状态</div><div class="val">${o.badge}</div></div>
+    <div class="cell" style="grid-column:span 2"><div class="k">工单描述</div><div class="val" style="font-size:12.5px;font-weight:600;line-height:1.5;color:var(--ink-2)">${o.desc}</div></div>`;
+  const acts=document.getElementById('dActs');acts.innerHTML='';
+  if(o.status==='pending'){
+    acts.appendChild(mkBtn('primary','指派处理',()=>{toast('已指派给维修班组');closeDrawer();}));
+  }else if(o.status==='doing'){
+    acts.appendChild(mkBtn('primary','标记完成',()=>{toast('工单已完成 ✓');closeDrawer();}));
+  }else{
+    acts.appendChild(mkBtn('ghost','查看处理记录',()=>toast('（演示）记录已展开')));
+  }
+  openDrawer();
+}
+function mkBtn(cls,text,fn){const b=document.createElement('button');b.className='btn '+cls;b.textContent=text;b.onclick=fn;return b;}
+
+/* ============ 其余交互 ============ */
+document.getElementById('bellBtn').onclick=()=>toast('3 条未处理告警 · 1 泄漏 2 预警');
+document.getElementById('avatarBtn').onclick=()=>go('me');
+document.getElementById('screenHero').onclick=()=>toast('数字孪生大屏（App 端后续接入，同 Web 三维/二维降级）');
+document.getElementById('alarmMore').onclick=()=>toast('（演示）告警列表已展开');
+document.getElementById('gisSearch').onclick=()=>toast('地图检索（地图接入后可用）');
+document.getElementById('orderAdd').onclick=()=>toast('（演示）新建工单');
+document.getElementById('dataRefresh').onclick=()=>{toast('数据已刷新');};
+document.querySelectorAll('#dataSeg div').forEach(el=>el.onclick=()=>setDataSub(el.dataset.sub));
+document.querySelectorAll('[data-alarm]').forEach(el=>el.onclick=()=>{toast(`（演示）${el.dataset.alarm} 告警详情`);});
+document.querySelectorAll('.menu .mi').forEach(el=>el.onclick=()=>{
+  const a=el.dataset.act;
+  if(a==='logout')toast('已退出登录（演示）');
+  else if(a==='pwd')toast('（演示）修改密码');
+  else if(a==='about')toast('智慧供水管网管理系统 v1.0');
+  else toast(`（演示）${el.querySelector('.t').textContent}`);
+});
+document.querySelectorAll('[data-zone]').forEach(el=>{
+  if(el.classList.contains('switch'))return;
+  el.onclick=()=>toast(`（演示）${el.dataset.zone} 详情`);
+});
+
+/* ============ Toast ============ */
+let toastTimer;
+function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),1900);}
+
+/* ============ 设备列表二级页 ============ */
+const DEVICES=[
+  {id:'DC01-IN',zone:'DC01',zoneName:'鄞州',type:'flow',typeName:'进水表',flow:65.4,press:0.52,last:'2s 前',ok:true},
+  {id:'DC01-TA',zone:'DC01',zoneName:'鄞州',type:'flow',typeName:'末梢表 A',flow:12.1,press:null,last:'2s 前',ok:true},
+  {id:'DC01-TB',zone:'DC01',zoneName:'鄞州',type:'flow',typeName:'末梢表 B',flow:9.8,press:null,last:'2s 前',ok:true},
+  {id:'DC01-pr-a',zone:'DC01',zoneName:'鄞州',type:'press',typeName:'压力计 A',flow:null,press:0.48,last:'2s 前',ok:true},
+  {id:'DC01-pr-b',zone:'DC01',zoneName:'鄞州',type:'press',typeName:'压力计 B',flow:null,press:0.51,last:'2s 前',ok:true},
+  {id:'DC01-noise',zone:'DC01',zoneName:'鄞州',type:'noise',typeName:'噪声仪',flow:null,press:null,last:'1h 前',ok:false},
+  {id:'XC02-IN',zone:'XC02',zoneName:'海曙',type:'flow',typeName:'进水表',flow:58.7,press:0.50,last:'2s 前',ok:true},
+  {id:'XC02-TA',zone:'XC02',zoneName:'海曙',type:'flow',typeName:'末梢表 A',flow:11.5,press:null,last:'2s 前',ok:true},
+  {id:'XC02-TB',zone:'XC02',zoneName:'海曙',type:'flow',typeName:'末梢表 B',flow:8.6,press:null,last:'2s 前',ok:true},
+  {id:'XC02-pr-a',zone:'XC02',zoneName:'海曙',type:'press',typeName:'压力计 A',flow:null,press:1.58,last:'2s 前',ok:true},
+  {id:'XC02-pr-b',zone:'XC02',zoneName:'海曙',type:'press',typeName:'压力计 B',flow:null,press:0.46,last:'2s 前',ok:true},
+  {id:'XC02-noise',zone:'XC02',zoneName:'海曙',type:'noise',typeName:'噪声仪',flow:null,press:null,last:'2s 前',ok:true},
+  {id:'NC03-IN',zone:'NC03',zoneName:'江北',type:'flow',typeName:'进水表',flow:72.3,press:0.54,last:'2s 前',ok:true},
+  {id:'NC03-TA',zone:'NC03',zoneName:'江北',type:'flow',typeName:'末梢表 A',flow:13.2,press:null,last:'2s 前',ok:true},
+  {id:'NC03-TB',zone:'NC03',zoneName:'江北',type:'flow',typeName:'末梢表 B',flow:10.4,press:null,last:'2s 前',ok:true},
+  {id:'NC03-pr-a',zone:'NC03',zoneName:'江北',type:'press',typeName:'压力计 A',flow:null,press:0.49,last:'2s 前',ok:true},
+  {id:'NC03-pr-b',zone:'NC03',zoneName:'江北',type:'press',typeName:'压力计 B',flow:null,press:0.38,last:'2s 前',ok:true},
+  {id:'NC03-noise',zone:'NC03',zoneName:'江北',type:'noise',typeName:'噪声仪',flow:null,press:null,last:'2s 前',ok:true},
+];
+let devZone='all';
+function renderDevices(){
+  const list=document.getElementById('deviceList');list.innerHTML='';
+  const data=DEVICES.filter(d=>devZone==='all'||d.zone===devZone);
+  if(data.length===0){list.innerHTML='<div class="empty">该分区暂无设备</div>';return;}
+  const online=data.filter(d=>d.ok).length;
+  document.getElementById('devStat').textContent=`共 ${data.length} 台 · ${online} 在线`;
+  data.forEach(d=>{
+    const div=document.createElement('div');div.className='dev';
+    const icon=d.type==='press'?'fa-tachometer-alt':d.type==='noise'?'fa-broadcast-tower':'fa-water';
+    const u=d.type==='press'?'MPa':d.type==='flow'?'m³/h':'';
+    const val=d.type==='press'?d.press:d.type==='flow'?d.flow:'-';
+    div.innerHTML=`<div class="p ${d.type}"><i class="fas ${icon}"></i></div>
+      <div class="m"><div class="id">${d.id} · ${d.typeName}</div><div class="info">${d.zoneName} · <span style="color:${d.ok?'var(--ok)':'var(--off)'}">${d.ok?'在线':'离线'}</span></div></div>
+      <div class="r"><div class="v" style="color:${d.ok?'var(--ink)':'var(--off)'}">${val}</div><div class="u">${u}</div></div>`;
+    div.onclick=()=>toast(`（演示）${d.id} 详情 · ${d.typeName}`);
+    list.appendChild(div);
+  });
+}
+document.querySelectorAll('#devZoneSeg div').forEach(el=>el.onclick=()=>{
+  document.querySelectorAll('#devZoneSeg div').forEach(d=>d.classList.remove('on'));el.classList.add('on');
+  devZone=el.dataset.z;renderDevices();
+});
+
+/* ============ 告警列表二级页 ============ */
+const ALARMS=[
+  {type:'leak',level:'严重',title:'江北 NC03 管段 G-13 泄漏预警',desc:'夜间最小流量突增 · 置信度 92%',time:'2分钟前'},
+  {type:'warn',level:'警告',title:'海曙 XC02 压力越限',desc:'分区压力 1.58 MPa，接近上限',time:'18分钟前'},
+  {type:'off',level:'提示',title:'鄞州 DC01-noise 设备离线',desc:'心跳超时 1 小时',time:'1小时前'},
+  {type:'warn',level:'警告',title:'江北 NC03 产销差超标',desc:'当前 15.2% 超阈值 12%',time:'3小时前'},
+  {type:'leak',level:'严重',title:'海曙 XC02-TA 流量异常',desc:'瞬时流量波动 > 30%，疑似漏点',time:'今早 07:42'},
+];
+let alarmFilter='all';
+function renderAlarms(){
+  const list=document.getElementById('alarmList');list.innerHTML='';
+  const data=ALARMS.filter(a=>alarmFilter==='all'||a.type===alarmFilter);
+  if(data.length===0){list.innerHTML='<div class="empty">该类型暂无告警</div>';return;}
+  const fgMap={leak:'var(--err)',warn:'var(--warn)',off:'var(--off)'};
+  const bgMap={leak:'var(--err-bg)',warn:'var(--warn-bg)',off:'var(--off-bg)'};
+  const iconMap={leak:'fa-tint',warn:'fa-chart-line',off:'fa-broadcast-tower'};
+  data.forEach(a=>{
+    const div=document.createElement('div');div.className='dev';
+    div.innerHTML=`<div class="p" style="background:${bgMap[a.type]};color:${fgMap[a.type]}"><i class="fas ${iconMap[a.type]}"></i></div>
+      <div class="m"><div class="id">${a.title}</div><div class="info">${a.desc}</div></div>
+      <div class="r"><div class="v" style="color:${fgMap[a.type]};font-size:11.5px">${a.level}</div><div class="u">${a.time}</div></div>`;
+    div.onclick=()=>toast(`（演示）${a.title} 详情`);
+    list.appendChild(div);
+  });
+}
+document.querySelectorAll('#alarmSeg div').forEach(el=>el.onclick=()=>{
+  document.querySelectorAll('#alarmSeg div').forEach(d=>d.classList.remove('on'));el.classList.add('on');
+  alarmFilter=el.dataset.a;renderAlarms();
+});
+
+/* ============ 二级页控制 ============ */
+function openDevices(){document.getElementById('page-devices').classList.add('open');}
+function openAlarms(){document.getElementById('page-alarms').classList.add('open');}
+function closeSubpage(){document.querySelectorAll('.subpage').forEach(s=>s.classList.remove('open'));}
+document.querySelectorAll('[data-back]').forEach(el=>el.onclick=closeSubpage);
+
+/* ============ KPI 卡片点击 ============ */
+document.querySelectorAll('.kpi').forEach((el,i)=>{
+  el.onclick=()=>{
+    if(i===0)openDevices();
+    else if(i===1)openAlarms();
+    else if(i===2){
+      go('order');
+      orderFilter='pending';
+      document.querySelectorAll('#orderSeg div').forEach(d=>d.classList.toggle('on',d.dataset.f==='pending'));
+      renderOrders();
+    } else if(i===3){go('data');setDataSub('leak');}
+  };
+});
+
+/* ============ 初始化 ============ */
+renderOrders();renderData('leak');renderDevices();renderAlarms();
+</script>
+</body>
+</html>

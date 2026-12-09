@@ -1,0 +1,1831 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>管网一张图</title>
+<link rel="stylesheet" href="./leaflet/leaflet.css">
+<style>
+  :root{
+    --bg:#F7F2EA; --surface:#FFFFFF; --surface-2:#FAF7F2;
+    --ink:#2B2620; --ink-2:#5C544A; --ink-3:#93897C;
+    --brand:#C9441F; --brand-2:#A83617; --brand-bg:#FBEDE7;
+    --line:#EDE5D9;
+    /* 业务语义色（严格对齐 OlMapView.vue） */
+    --press-low:#313695; --press-mid:#fdae61; --press-high:#d73027;
+    --pipe-fallback:#69b1ff;
+    --dev-pressure:#185fa5; --dev-noise:#722ed1; --dev-valve:#d97706; --dev-flow:#16a34a;
+    --dev-offline:#bfbfbf;
+    --leak:#dc2626; --emergency:#d97706; --isolated:#64748b;
+    --glass:rgba(255,255,255,.86);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    background:#EFE8DC;color:var(--ink);padding:34px 30px 60px;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .num{font-variant-numeric:tabular-nums}
+
+  .wrap{display:flex;gap:34px;align-items:flex-start;max-width:1580px;margin:0 auto}
+  .stage{display:flex;gap:26px;flex-shrink:0}
+  .phone-wrap{display:flex;flex-direction:column;align-items:center;gap:12px}
+  .capt{font-size:12px;font-weight:700;color:#8A7F70}
+  .capt b{color:var(--brand)}
+
+  .phone{width:312px;height:660px;background:#17130F;border-radius:42px;padding:10px;
+    box-shadow:0 26px 62px -20px rgba(42,36,29,.5),inset 0 0 0 1px rgba(255,255,255,.07);}
+  .screen{width:100%;height:100%;background:var(--bg);border-radius:33px;overflow:hidden;
+    display:flex;flex-direction:column;position:relative}
+  .statusbar{height:27px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;
+    padding:0 20px;font-size:11px;font-weight:700;color:var(--ink);background:var(--surface);z-index:1200;position:relative}
+  .sb-r{display:flex;gap:5px;align-items:center;font-size:9px;color:var(--ink-2)}
+
+  .mapwrap{flex:1;position:relative;overflow:hidden}
+  .map{position:absolute;inset:0;background:#E8E4DC}
+  .leaflet-container{font:inherit;background:#E8E4DC}
+
+  /* ═══ 悬浮顶部栏 ═══ */
+  .topbar{position:absolute;left:10px;right:10px;top:10px;z-index:900;
+    display:flex;align-items:flex-start;gap:8px;pointer-events:none}
+  .tbcard{flex:1;min-width:0;background:var(--glass);backdrop-filter:blur(14px);
+    -webkit-backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.7);
+    border-radius:14px;padding:9px 12px;box-shadow:0 6px 20px rgba(4,37,63,.16);pointer-events:auto}
+  .tb-t{font-size:13px;font-weight:800;display:flex;align-items:center;gap:6px}
+  .tb-t em{width:3px;height:12px;border-radius:2px;background:var(--brand);display:block}
+  .tb-s{font-size:9.5px;color:var(--ink-3);margin-top:3px}
+  .tb-badge{background:var(--glass);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.7);
+    border-radius:12px;padding:7px 10px;box-shadow:0 6px 20px rgba(4,37,63,.16);pointer-events:auto;
+    display:flex;flex-direction:column;align-items:center;gap:1px}
+  .tb-badge b{font-size:16px;font-weight:800;color:var(--leak);line-height:1}
+  .tb-badge span{font-size:8.5px;color:var(--ink-3);font-weight:700}
+
+  /* ═══ 右侧悬浮按钮组 ═══ */
+  .fabs{position:absolute;right:12px;bottom:150px;z-index:900;display:flex;flex-direction:column;gap:10px}
+  .fab{width:44px;height:44px;border-radius:15px;background:var(--glass);
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    border:1px solid rgba(255,255,255,.7);box-shadow:0 6px 18px rgba(4,37,63,.18);
+    display:flex;align-items:center;justify-content:center;cursor:pointer;transition:.15s}
+  .fab:active{transform:scale(.93)}
+  .fab svg{width:19px;height:19px;stroke:var(--ink-2);fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+  .fab.on{background:var(--brand);border-color:var(--brand)}
+  .fab.on svg{stroke:#fff}
+
+  /* ═══ 底部漏点卡片带 ═══ */
+  .leakstrip{position:absolute;left:10px;right:10px;bottom:10px;z-index:950;
+    background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    border:1px solid rgba(255,255,255,.7);border-radius:16px;padding:10px 12px 12px;
+    box-shadow:0 10px 30px rgba(4,37,63,.2)}
+  .ls-h{display:flex;align-items:center;gap:7px;margin-bottom:9px}
+  .ls-t{font-size:12px;font-weight:800}
+  .ls-tag{font-size:9.5px;font-weight:800;color:#fff;background:var(--leak);padding:2px 7px;border-radius:20px}
+  .ls-grip{margin-left:auto;font-size:9px;color:var(--ink-3);font-weight:700}
+  .ls-scroll{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px}
+  .ls-scroll::-webkit-scrollbar{height:0}
+  .ls-card{flex:0 0 152px;border-radius:12px;padding:9px 10px;background:var(--surface);
+    border:1px solid var(--line);cursor:pointer;transition:.16s}
+  .ls-card.on{border-color:var(--leak);box-shadow:0 4px 14px rgba(220,38,38,.18)}
+  .ls-card b{display:block;font-size:11px;font-weight:800}
+  .ls-card s{display:block;font-size:9px;color:var(--ink-3);text-decoration:none;margin:2px 0 6px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ls-bar{height:3px;border-radius:2px;background:#F0E9DF;overflow:hidden;margin-bottom:4px}
+  .ls-bar i{display:block;height:100%;background:var(--leak);border-radius:2px}
+  .ls-conf{font-size:9px;font-weight:800;color:var(--leak)}
+  /* 「不确定度半径」单独一行：与「置信度」同级但不当成精度看（本层不是定位，只给不确定范围） */
+  .ls-conf2{font-size:9px;font-weight:700;color:var(--ink-3);margin-top:2px}
+
+  /* ═══ 离线快照 / 数据停更 警示条 ═══
+     必须存在的原因：本页后端取数失败会**静默回退到内置快照**，界面照样有管网、有设备、
+     有漏点，与实时几乎无法目视区分；停更时也继续显示最后一轮数据。
+     旧版只在顶部连接条写一行小字，演示时极易被当成"数据正常"。
+     这里用整条横幅顶到地图上层，并明写「非实时数据」。
+     top 值由 placeWarn() 按顶部卡片实际高度动态计算，两行文案高度变化也不会压住卡片。 */
+  .snapwarn{position:absolute;left:10px;right:10px;top:136px;z-index:1080;display:none;
+    border-radius:12px;padding:9px 13px;box-shadow:0 10px 26px rgba(0,0,0,.28);
+    border:1px solid rgba(255,255,255,.28);color:#fff;
+    backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+  .snapwarn.on{display:block}
+  .snapwarn .sw-1{font-size:12px;font-weight:800;line-height:1.4}
+  .snapwarn .sw-2{font-size:10.5px;font-weight:600;line-height:1.5;margin-top:2px;opacity:.94}
+  .snapwarn.snapshot{background:rgba(176,28,28,.95)}
+  .snapwarn.stale{background:rgba(180,83,9,.95)}
+
+  /* ═══ 图层底部抽屉 ═══ */
+  .sheet{position:absolute;left:0;right:0;bottom:0;z-index:1000;background:rgba(250,248,244,.97);
+    backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+    border-radius:20px 20px 0 0;box-shadow:0 -8px 28px rgba(4,37,63,.2);
+    padding:7px 14px 14px;max-height:82%;overflow-y:auto}
+  .sheet::-webkit-scrollbar{width:0}
+  .sheet.show{animation:sheetUp .24s cubic-bezier(.16,1,.3,1)}
+  @keyframes sheetUp{from{transform:translateY(100%);opacity:.55}to{transform:translateY(0);opacity:1}}
+  .grip{width:34px;height:4px;border-radius:2px;background:#D8CDBC;margin:0 auto 10px}
+  .sh-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:11px}
+  .sh-t{font-size:13px;font-weight:800}
+  .sh-x{width:22px;height:22px;border-radius:8px;background:#EFE9DF;display:flex;align-items:center;
+    justify-content:center;cursor:pointer}
+  .sh-x svg{width:12px;height:12px;stroke:var(--ink-2);fill:none;stroke-width:2.4;stroke-linecap:round}
+
+  .sh-sec{padding:10px 0}
+  .sh-sec + .sh-sec{border-top:1px dashed #DED3C2}
+  .sh-lab{font-size:10px;font-weight:800;color:var(--ink-3);letter-spacing:.4px;margin-bottom:8px}
+
+  .sw{display:flex;align-items:center;justify-content:space-between;padding:7px 0;cursor:pointer}
+  .sw-l{font-size:11.5px;font-weight:600;color:var(--ink-2);display:flex;align-items:center;gap:7px}
+  .sw-l i{width:7px;height:7px;border-radius:2px;display:block}
+  .toggle{width:36px;height:21px;border-radius:11px;background:#DED3C2;position:relative;transition:.2s;flex-shrink:0}
+  .toggle::after{content:"";position:absolute;top:2.5px;left:2.5px;width:16px;height:16px;border-radius:50%;
+    background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2);transition:.2s}
+  .sw.on .toggle{background:var(--brand)}
+  .sw.on .toggle::after{left:17.5px}
+
+  .gradbar{height:9px;border-radius:5px;margin:6px 0 4px;
+    background:linear-gradient(to right,#313695,#fdae61,#d73027)}
+  .gradlab{display:flex;justify-content:space-between;font-size:9px;color:var(--ink-3);font-weight:700}
+
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px}
+  .chip{display:flex;align-items:center;gap:5px;padding:5px 10px;border-radius:20px;font-size:10.5px;
+    font-weight:700;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);cursor:pointer;transition:.16s}
+  .chip i{width:7px;height:7px;border-radius:50%;display:block}
+  .chip.off{opacity:.42;text-decoration:line-through}
+  .chip.on{border-color:var(--brand);background:var(--brand-bg);color:var(--brand-2)}
+
+  .zone-row{display:flex;align-items:center;gap:8px;padding:6px 0;font-size:10.5px}
+  .zone-row b{font-weight:800;min-width:66px}
+  .zone-row .r{font-weight:800;color:var(--ink)}
+  .zone-row .mini{height:4px;flex:1;border-radius:2px;background:#F0E9DF;overflow:hidden}
+  .zone-row .mini i{display:block;height:100%;border-radius:2px}
+  .zone-row .bad{font-size:8.5px;font-weight:800;color:#fff;background:var(--leak);padding:1px 5px;border-radius:9px}
+
+  /* ═══ 设备气泡（顶层浮层） ═══
+     不再交给 Leaflet 的 popupPane 渲染：popupPane 挂在 .leaflet-map-pane 内部，而该层被
+     leaflet.css 的 `z-index:400` + leaflet 自行写入的 translate3d 锁成**独立层叠上下文**
+     —— 无论把 popupPane 的 z-index 调多高都出不了这一层，右侧悬浮按钮组（z-index:900）
+     必然盖在气泡上。改为挂在 .mapwrap 直属的浮层（z-index:1400），从层叠结构上根除遮挡。 */
+  .devpop-layer{position:absolute;inset:0;z-index:1400;pointer-events:none}
+  .dev-pop{position:absolute;background:rgba(255,255,255,.97);backdrop-filter:blur(12px);border-radius:13px;
+    box-shadow:0 8px 24px rgba(4,37,63,.24);padding:10px 12px;min-width:150px;max-width:78%;
+    /* 必须写死 max-content：绝对定位元素 width:auto 走 shrink-to-fit 时，
+       Chrome 会把「可用宽度」算成 容器宽 − left —— 气泡被夹到右侧后会被挤窄换行。 */
+    width:max-content;
+    font-family:-apple-system,"PingFang SC",sans-serif;border:1px solid rgba(255,255,255,.8);
+    pointer-events:auto;transform:translate(-50%,-100%);transition:opacity .12s ease}
+  .dev-pop.below{transform:translate(-50%,0)}
+  .devpop-layer.zooming .dev-pop{opacity:0}   /* 缩放动画期间先淡出，避免与瓦片动画错位 */
+  .dev-pop.pop-in{animation:dpIn .2s cubic-bezier(.16,1,.3,1)}
+  .dev-pop.below.pop-in{animation-name:dpInB}
+  @keyframes dpIn{from{opacity:0;transform:translate(-50%,-88%) scale(.94)}to{opacity:1;transform:translate(-50%,-100%) scale(1)}}
+  @keyframes dpInB{from{opacity:0;transform:translate(-50%,-12%) scale(.94)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
+  /* 指向设备点的小三角：气泡被夹紧时它跟着滑，始终对着设备点 */
+  .dp-tail{position:absolute;bottom:-6px;left:0;width:12px;height:12px;margin-left:-6px;
+    background:rgba(255,255,255,.97);transform:rotate(45deg);box-shadow:3px 3px 6px rgba(4,37,63,.12)}
+  .dev-pop.below .dp-tail{bottom:auto;top:-6px}
+  .dp-h{display:flex;align-items:center;gap:6px;margin-bottom:7px}
+  .dp-h i{width:9px;height:9px;border-radius:50%;display:block;flex-shrink:0}
+  .dp-h b{font-size:11.5px;font-weight:800;color:#2B2620}
+  .dp-h span{font-size:8.5px;color:#93897C;margin-left:auto;font-weight:700}
+  .dp-g{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:7px}
+  .dp-c{background:#FAF7F2;border-radius:7px;padding:5px 7px}
+  .dp-k{font-size:8.5px;color:#93897C;font-weight:700}
+  .dp-v{font-size:12.5px;font-weight:800;color:#2B2620;margin-top:1px}
+  .dp-v small{font-size:8.5px;font-weight:700;color:#93897C}
+  .dp-f{font-size:8.5px;color:#93897C;border-top:1px solid #EDE5D9;padding-top:6px}
+  .dp-meta{display:flex;gap:5px;margin-top:6px}
+  .dp-tag{font-size:8.5px;font-weight:800;padding:2px 6px;border-radius:8px;background:#EFE9DF;color:#5C544A}
+
+  /* ═══ Leaflet 覆盖样式 ═══
+     注意：设备气泡已不走 Leaflet popup，原先那几条 .leaflet-popup-* 覆盖样式一并删掉。 */
+  .leaflet-tile-pane{filter:saturate(.92)}
+
+  .pulse{width:20px;height:20px;border-radius:50%;background:rgba(220,38,38,.42);position:relative;
+    animation:pl 1.9s ease-out infinite}
+  .pulse::after{content:"";position:absolute;left:50%;top:50%;width:11px;height:11px;margin:-5.5px 0 0 -5.5px;
+    border-radius:50%;background:#dc2626;border:1.6px solid #fff}
+  @keyframes pl{0%{transform:scale(.55);opacity:.95}70%{opacity:.15}100%{transform:scale(2.1);opacity:0}}
+
+  /* ═══ 说明面板 ═══ */
+  .spec{flex:1;min-width:400px;background:var(--surface);border-radius:20px;padding:26px 28px 34px;
+    box-shadow:0 12px 40px -16px rgba(42,36,29,.2);max-height:calc(100vh - 94px);overflow-y:auto}
+  .spec::-webkit-scrollbar{width:6px}
+  .spec::-webkit-scrollbar-thumb{background:#DED3C2;border-radius:3px}
+  .sp-tag{display:inline-block;font-size:10.5px;font-weight:800;letter-spacing:.6px;color:var(--brand);
+    background:var(--brand-bg);padding:4px 10px;border-radius:20px;margin-bottom:12px}
+  .sp-h1{font-size:23px;font-weight:800;letter-spacing:-.4px;line-height:1.3}
+  .sp-sub{font-size:12px;color:var(--ink-3);margin-top:9px;line-height:1.7}
+  .sp-sec{margin-top:26px;padding-top:22px;border-top:1px solid var(--line)}
+  .sp-sec:first-of-type{border-top:0}
+  .sp-h2{font-size:14px;font-weight:800;display:flex;align-items:center;gap:8px;margin-bottom:12px}
+  .sp-h2 em{width:20px;height:20px;border-radius:7px;background:var(--brand);color:#fff;font-style:normal;
+    font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+  .sp-p{font-size:12px;color:var(--ink-2);line-height:1.8}
+  .sp-p + .sp-p{margin-top:8px}
+  .sp-p b{color:var(--ink);font-weight:800}
+
+  table{width:100%;border-collapse:collapse;font-size:11.5px;margin:4px 0}
+  th{text-align:left;font-weight:800;color:var(--ink);background:#FAF7F2;padding:8px 9px;font-size:11px}
+  th:first-child{border-radius:8px 0 0 8px} th:last-child{border-radius:0 8px 8px 0}
+  td{padding:8px 9px;border-bottom:1px solid var(--line);color:var(--ink-2);vertical-align:top;line-height:1.6}
+  tr:last-child td{border-bottom:0}
+  td b{color:var(--ink);font-weight:700}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;background:#F4EFE7;
+    padding:1px 5px;border-radius:5px;color:#7A5C3E}
+
+  ol.il{padding-left:19px;font-size:12px;color:var(--ink-2);line-height:1.9}
+  ol.il li{margin-bottom:3px}
+  ol.il b{color:var(--ink)}
+  ul.ck{padding-left:0;list-style:none;font-size:12px;color:var(--ink-2);line-height:1.85}
+  ul.ck li{padding-left:19px;position:relative}
+  ul.ck li::before{content:"✓";position:absolute;left:0;color:#1E9E6A;font-weight:800}
+
+  .swatches{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+  .sw2{flex:1 1 84px;border-radius:10px;overflow:hidden;border:1px solid var(--line)}
+  .sw2-c{height:30px}
+  .sw2-l{padding:6px 8px;font-size:9.5px;line-height:1.45}
+  .sw2-l b{display:block;font-size:10px;font-weight:800;color:var(--ink)}
+  .sw2-l span{color:var(--ink-3);font-family:ui-monospace,monospace;font-size:9px}
+
+  .warnbox{background:#FDF6EC;border-left:3px solid #E6A23C;border-radius:0 10px 10px 0;padding:11px 13px;
+    font-size:11.5px;color:#8A6D3B;line-height:1.75;margin-top:10px}
+  .warnbox b{color:#7A5C20}
+  .okbox{background:#EDF7F2;border-left:3px solid #1E9E6A;border-radius:0 10px 10px 0;padding:11px 13px;
+    font-size:11.5px;color:#2F6B52;line-height:1.75;margin-top:10px}
+  .okbox b{color:#1E5B44}
+  .foot{margin-top:26px;padding-top:16px;border-top:1px solid var(--line);font-size:10.5px;color:var(--ink-3);line-height:1.7}
+  #mapErr{display:none;position:absolute;inset:0;z-index:1100;background:rgba(247,242,234,.97);
+    flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:24px}
+  #mapErr b{font-size:13px;color:var(--ink)}
+  #mapErr span{font-size:11px;color:var(--ink-3);line-height:1.7}
+
+  /* ═══ 顶部连接配置条 ═══ */
+  .cfgbar{display:flex;align-items:center;justify-content:space-between;gap:16px;max-width:1580px;margin:0 auto 18px;
+    background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 16px;
+    box-shadow:0 8px 28px -16px rgba(42,36,29,.25)}
+  .cfg-l{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:700;color:var(--ink-2)}
+  .cfg-dot{width:9px;height:9px;border-radius:50%;background:#C9C0B2;box-shadow:0 0 0 3px rgba(201,192,178,.25);transition:.2s}
+  .cfg-dot.ok{background:#1E9E6A;box-shadow:0 0 0 3px rgba(30,158,106,.25)}
+  .cfg-dot.err{background:var(--leak);box-shadow:0 0 0 3px rgba(220,38,38,.22)}
+  .cfg-txt{font-variant-numeric:tabular-nums}
+  .cfg-r{display:flex;align-items:center;gap:8px}
+  .cfg-in{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:var(--ink);
+    border:1px solid var(--line);border-radius:9px;padding:7px 11px;width:300px;background:var(--surface-2);outline:none}
+  .cfg-in:focus{border-color:var(--brand)}
+  .cfg-btn{font-size:12px;font-weight:800;color:#fff;background:var(--brand);border:0;border-radius:9px;padding:8px 15px;cursor:pointer;transition:.15s}
+  .cfg-btn:active{transform:scale(.96)}
+  .cfg-btn:disabled{opacity:.6;cursor:progress}
+
+  @media(max-width:1460px){ .wrap{flex-direction:column;align-items:center} .spec{max-height:none;width:100%} }
+
+  /* ═══ App 单屏模式覆盖（由 uni-app web-view 载入时生效）═══ */
+  html,body{height:100%;overflow:hidden}
+  body{padding:0;background:#17130F}
+  .wrap,.stage{display:block;max-width:none;margin:0}
+  .spec{display:none!important}
+  .phone-wrap{position:fixed;inset:0;gap:0;z-index:1}
+  #phone2{display:none!important}
+  .capt{display:none}
+  .statusbar{display:none}
+  .phone{width:100%!important;height:100%!important;border-radius:0;padding:0;box-shadow:none;background:transparent}
+  .screen{border-radius:0}
+  .topbar{top:78px}
+  .leakstrip{bottom:max(10px,env(safe-area-inset-bottom,10px))}
+  .cfgbar{position:fixed;left:10px;right:auto;top:40px;z-index:970;margin:0;max-width:64%;
+    background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    border:1px solid rgba(255,255,255,.7);border-radius:12px;padding:5px 10px;
+    box-shadow:0 6px 20px rgba(4,37,63,.16)}
+  .cfgbar .cfg-r{display:none}
+  .cfgbar .cfg-l{font-size:11px}
+  .cfgbar .cfg-txt{font-size:10px}
+
+  /* ═══ embed 模式（工单「管网定位」二级页）：本页已由 uni-app 提供原生导航栏，
+         隐藏 HTML 自带顶栏与连接条，避免双标题 ═══ */
+  body.embed .topbar{display:none!important}
+  body.embed .tb-badge{display:none!important}
+  body.embed .cfgbar{display:none!important}
+
+  /* ═══ 定位模式：目标设备高亮脉冲 + 标签 ═══ */
+  .focus-ring{position:relative;width:26px;height:26px;border-radius:50%;
+    background:rgba(201,68,31,.16);border:2.5px solid #C9441F;
+    box-shadow:0 0 0 6px rgba(201,68,31,.13)}
+  .focus-ring::after{content:'';position:absolute;inset:-9px;border-radius:50%;
+    border:1.5px solid rgba(201,68,31,.55);animation:focusPulse 1.9s ease-out infinite}
+  @keyframes focusPulse{0%{transform:scale(.62);opacity:.95}100%{transform:scale(1.45);opacity:0}}
+  .focus-tag{position:absolute;left:50%;top:-32px;transform:translateX(-50%);white-space:nowrap;
+    background:#C9441F;color:#fff;font-size:11px;font-weight:800;padding:4px 9px;border-radius:8px;
+    box-shadow:0 4px 12px rgba(201,68,31,.34)}
+  .focus-tag::after{content:'';position:absolute;left:50%;bottom:-4px;transform:translateX(-50%);
+    border-left:5px solid transparent;border-right:5px solid transparent;border-top:5px solid #C9441F}
+</style>
+</head>
+<body>
+  <div class="cfgbar" id="cfgbar">
+    <div class="cfg-l">
+      <span class="cfg-dot" id="cfgDot"></span>
+      <span class="cfg-txt" id="cfgTxt">未连接</span>
+    </div>
+    <div class="cfg-r">
+      <input id="cfgUrl" class="cfg-in" value="http://localhost:8081" spellcheck="false">
+      <!-- 桌面浏览器直开（无 App 注入令牌）时的手动登录。
+           此处**不预填任何账号密码**——页面内不得存放凭据。 -->
+      <input id="cfgUser" class="cfg-in" placeholder="登录账号" spellcheck="false">
+      <input id="cfgPwd" class="cfg-in" type="password" placeholder="登录密码" spellcheck="false">
+      <button id="cfgBtn" class="cfg-btn">连接 / 刷新</button>
+    </div>
+  </div>
+
+<div class="wrap">
+  <div class="stage">
+
+    <!-- ═══════════ 手机 ① 管网一张图（主视图） ═══════════ -->
+    <div class="phone-wrap">
+      <div class="phone"><div class="screen">
+        <div class="statusbar"><span class="num">11:40</span>
+          <div class="sb-r"><span>5G</span><span>▮▮▮</span><span>84%</span></div></div>
+        <div class="mapwrap">
+          <div class="map" id="map1"></div>
+
+          <!-- 设备气泡浮层：必须是 .mapwrap 的直属子元素，才能压在瓦片与右侧按钮组之上 -->
+          <div class="devpop-layer" id="devPopLayer"></div>
+
+          <div class="topbar">
+            <div class="tbcard">
+              <div class="tb-t"><em></em>管网一张图</div>
+              <div class="tb-s">压力 · 流量 · 漏损热力 · 噪声异常</div>
+            </div>
+            <div class="tb-badge"><b id="leakCount1">—</b><span>异常</span></div>
+          </div>
+
+          <!-- 离线快照 / 停更 警示条（后端取数失败时出现，成功即自动消失） -->
+          <div class="snapwarn" id="snapWarn">
+            <div class="sw-1"></div>
+            <div class="sw-2"></div>
+          </div>
+
+          <div class="fabs">
+            <div class="fab" id="zin1" title="放大"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
+            <div class="fab" id="zout1" title="缩小"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></div>
+            <div class="fab" id="loc1" title="定位管网"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="2.5"/></svg></div>
+            <div class="fab" id="base1" title="底图切换"><svg viewBox="0 0 24 24"><path d="M12 3 3 7.5l9 4.5 9-4.5L12 3z"/><path d="m3 12.5 9 4.5 9-4.5"/></svg></div>
+            <div class="fab" id="layer1" title="图层"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></div>
+          </div>
+
+          <div class="leakstrip">
+            <div class="ls-h">
+              <div class="ls-t">噪声异常指示</div>
+              <div class="ls-tag" id="leakTag1">3 处</div>
+              <div class="ls-grip">左滑查看更多 →</div>
+            </div>
+            <div class="ls-scroll" id="leakStrip1"></div>
+          </div>
+
+          <div id="mapErr"><b>地图瓦片加载失败</b>
+            <span>本机访问不到高德瓦片服务。<br>管网数据仍已加载，稍后重试或检查网络。</span></div>
+
+          <div class="sheet" id="sheet" style="display:none">
+            <div class="grip"></div>
+            <div class="sh-h">
+              <div class="sh-t">图层与图例</div>
+              <div class="sh-x" id="sheetClose"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
+            </div>
+
+            <div class="sh-sec">
+              <div class="sh-lab">图层开关</div>
+              <div class="sw on" data-ly="pressure"><div class="sw-l"><i style="background:linear-gradient(90deg,#313695,#fdae61,#d73027)"></i>压力分布</div><div class="toggle"></div></div>
+              <div class="sw on" data-ly="flow"><div class="sw-l"><i style="background:#69b1ff"></i>流量分布</div><div class="toggle"></div></div>
+              <div class="sw on" data-ly="heat"><div class="sw-l"><i style="background:linear-gradient(90deg,#00bfff,#ff4500)"></i>漏损热力图</div><div class="toggle"></div></div>
+              <div class="sw on" data-ly="leak"><div class="sw-l"><i style="background:#dc2626"></i>噪声异常（非定位）</div><div class="toggle"></div></div>
+              <div class="sw on" data-ly="emergency"><div class="sw-l"><i style="background:#d97706"></i>爆管应急态势</div><div class="toggle"></div></div>
+            </div>
+
+            <div class="sh-sec">
+              <div class="sh-lab">图例</div>
+              <div class="gradbar"></div>
+              <div class="gradlab"><span>低压 0</span><span>中压 0.53</span><span>高压 1.6 MPa</span></div>
+              <div class="sw-l" style="margin-top:9px">
+                <i style="background:#dc2626;border-radius:50%;box-shadow:0 0 0 1.5px rgba(220,38,38,.3)"></i>
+                噪声异常 ± 不确定度圆（非定位）
+              </div>
+            </div>
+
+            <div class="sh-sec">
+              <div class="sh-lab">设备类型过滤</div>
+              <div class="chips" id="devChips"></div>
+            </div>
+
+            <div class="sh-sec">
+              <div class="sh-lab">分区产销差率（今日）</div>
+              <div id="zoneList"></div>
+            </div>
+          </div>
+        </div>
+      </div></div>
+      <div class="capt">① 管网一张图 · <b>拖动/缩放/点设备</b></div>
+    </div>
+
+    <!-- ═══════════ 手机 ② 图层面板 + 设备气泡（App 单屏模式隐藏，图层抽屉已并入手机①）═══════════ -->
+    <div class="phone-wrap" id="phone2">
+      <div class="phone"><div class="screen">
+        <div class="statusbar"><span class="num">11:40</span>
+          <div class="sb-r"><span>5G</span><span>▮▮▮</span><span>84%</span></div></div>
+        <div class="mapwrap">
+          <div class="map" id="map2"></div>
+
+          <div class="topbar">
+            <div class="tbcard">
+              <div class="tb-t"><em></em>管网一张图</div>
+              <div class="tb-s" id="tbSub2">图层与图例 · 设备过滤</div>
+            </div>
+          </div>
+
+          <!-- 图层抽屉已移至手机①（App 单屏模式只保留一张地图） -->
+        </div>
+      </div></div>
+      <div class="capt">② 图层面板 + <b>设备详情气泡</b></div>
+    </div>
+
+  </div>
+
+  <!-- ═══════════ 说明面板 ═══════════ -->
+  <aside class="spec">
+    <span class="sp-tag">UI DESIGN SPEC</span>
+    <h1 class="sp-h1">App 端「管网一张图」设计方案</h1>
+    <p class="sp-sub">
+      把网站 GIS 页面搬到手机。核心不是缩小，而是重新分配屏幕：<b>地图必须占满</b>，
+      所有控制项从"左上浮岛"挪到手指够得着的边缘。
+    </p>
+
+    <div class="sp-sec">
+      <div class="sp-h2"><em>1</em>与 Web 端的对应关系</div>
+      <table>
+        <tr><th>维度</th><th>Web 端</th><th>App 端</th><th>为什么改</th></tr>
+        <tr><td>布局</td><td>全屏地图 + 左上毛玻璃浮岛</td><td>全屏地图 + 顶部条 / 右侧 FAB / 底部抽屉</td><td>手机上左上角是手指最难够到的区域</td></tr>
+        <tr><td>图层控制</td><td>左侧浮岛常驻</td><td>底部上滑抽屉</td><td>不遮挡地图，且可容纳更多内容</td></tr>
+        <tr><td>设备标签</td><td>圆点内显示压力数值</td><td>仅圆点，<b>点击弹气泡</b></td><td>33 个数字在手机上会糊成一团</td></tr>
+        <tr><td>漏点列表</td><td>底部横向卡片带</td><td><b>保留</b>（横向卡片带）</td><td>这个模式本身就很适合手机</td></tr>
+        <tr><td>爆管推演</td><td>右侧抽屉（440px）</td><td>底部抽屉 / 全屏二级页</td><td>手机上宽度不够放 440px 抽屉</td></tr>
+        <tr><td>数据接口</td><td colspan="2" style="text-align:center"><b>同一个 <span class="mono">/api/gis/overview</span>，零改动</b></td><td>同源</td></tr>
+      </table>
+    </div>
+
+    <div class="sp-sec">
+      <div class="sp-h2"><em>2</em>三个必须处理的技术点</div>
+      <p class="sp-p">
+        <b>① 坐标系纠偏（最关键）。</b>
+        网站用 <b>WGS84</b>（<span class="mono">geo.ts</span> 注释明确写明"演示区中心：宁波市中心，WGS84"）；
+        而国内可用的高德/腾讯瓦片是 <b>GCJ-02</b>。直接叠加会产生 <b>300–500 米</b>的系统性偏移——对"按图找故障"是致命的。
+        原型里内置了标准 WGS84→GCJ-02 纠偏算法，叠加后管线精确贴合街道。
+      </p>
+      <p class="sp-p">
+        <b>② 两层管网，各司其职。</b>
+        网站其实画了两套线：<span class="mono">pipes_web.json</span> 的 <b>503 段历史管网</b>（真实 DXF 数据烘焙，只做浅色背景底网）
+        与数据库的 <b>15 段业务拓扑</b>（参与压力/流量着色）。原型两层都还原了，层次清楚不打架。
+      </p>
+      <p class="sp-p">
+        <b>③ 设备落点：设备就长在管网节点上。</b>
+        <span class="mono">pipe_topology.node_start / node_end</span> 存的就是<b>设备编号</b> ——
+        管网节点与设备本来就是同一批东西。网站的做法是
+        <span class="mono">resolveDevicePlacement()</span> 取设备所在节点的经纬度，
+        管段两端（<span class="mono">resolveSegmentEnds()</span>）也取同一份坐标，所以设备点与管道天然重合。
+        原型改为直接消费接口 <span class="mono">pipeSegments</span> 的
+        <span class="mono">fromNode/toNode + 坐标</span>，与网站同一套落点，<b>不做任何吸附</b>。
+        <br><span style="color:#b45309">（早期版本曾把坐标投影到历史底网上"吸附"，是错的 ——
+        网站前端并没有这套算法，结果就是设备点和管道对不齐、与网站也不一致。已移除。）</span>
+      </p>
+      <div class="okbox">
+        <b>验证过的事：</b>网站历史管网烘焙在北京（锚点 116.397, 39.909），经 <span class="mono">×3.2</span> 缩放搬到宁波。
+        原型复刻后实测跨度 <b>1897 m × 910 m</b>，与 <span class="mono">geo.ts</span> 注释里的"约 1907 m × 919 m"一致 —— 换算链路是对的。
+      </div>
+    </div>
+
+    <div class="sp-sec">
+      <div class="sp-h2"><em>3</em>视觉规格（逐条对齐 OlMapView.vue）</div>
+      <table>
+        <tr><th>元素</th><th>规格</th></tr>
+        <tr><td>压力着色</td><td>按 <span class="mono">press/1.6</span> 分三档：&lt;0.33 <b>#313695</b>蓝 · &lt;0.66 <b>#fdae61</b>橙 · 其余 <b>#d73027</b>红</td></tr>
+        <tr><td>流量线宽</td><td><span class="mono">clamp(2 + flow/50, 2, 8)</span> px</td></tr>
+        <tr><td>设备四色</td><td>压力计 <b>#185fa5</b> · 噪声仪 <b>#722ed1</b> · 阀门 <b>#d97706</b> · 流量计 <b>#16a34a</b></td></tr>
+        <tr><td>设备描边</td><td>取当前压力色（3px），点内文字为压力值</td></tr>
+        <tr><td>漏损热力</td><td>渐变 <span class="mono">透明蓝→天蓝→青绿→黄→橙红→红</span>，权重按产销差率归一化 + 超标加权</td></tr>
+        <tr><td>漏点</td><td>误差圆 <span class="mono">rgba(255,77,79,.15)</span> + <b>#dc2626</b> 虚线边；中心红点标"漏"</td></tr>
+        <tr><td>爆管应急</td><td>爆管段 <b>#dc2626</b> 6px；受影响 <b>#d97706</b> 4px 虚线；隔离段 <b>#64748b</b> 3px</td></tr>
+      </table>
+    </div>
+
+    <div class="sp-sec">
+      <div class="sp-h2"><em>4</em>这版原型用的是真实数据</div>
+      <table>
+        <tr><th>数据</th><th>实测值</th></tr>
+        <tr><td>历史管网</td><td><b>503 段</b>（来自 <span class="mono">pipes_web.json</span>，已换算到宁波）</td></tr>
+        <tr><td>业务管段</td><td><b>15 条</b>，压力 0.376–0.539 MPa、流量 49–372 m³/h</td></tr>
+        <tr><td>设备</td><td><b>33 台</b>：流量计 9 · 压力计 15 · 噪声仪 9，全部在线无异常<br><span style="color:#64748b">（每分区 11 台：进水表 + 2 末梢表 + 5 压力计 + 噪声仪 + 声学相关仪 N1/N2）</span></td></tr>
+        <tr><td>噪声异常点</td><td><b>3 处</b>：各分区噪声仪超 42 dB。<b>这是异常指示、不是定位</b>（未做时延估计，误差半径按方法固有不确定度给 250 m / 传感器间距的一半）</td></tr>
+        <tr><td>产销差率</td><td>鄞州 12.97% · 海曙 12.86% · 奉化 12.52%，<b>三个区全部超标</b></td></tr>
+      </table>
+      <div class="warnbox">
+        <b>已订正：</b>原先接口里第三分区在不同来源下出现过「江北 / 段塘 / 奉化」三种叫法，
+        现已统一为 <b>奉化</b>（与数据库 <span class="mono">dma_zone.zone_name</span>、
+        IoT 模拟器 <span class="mono">sim_config.py</span>、demo 脚本一致）。
+      </div>
+    </div>
+
+    <div class="sp-sec">
+      <div class="sp-h2"><em>5</em>交互清单（原型里都能操作）</div>
+      <ul class="ck">
+        <li><b>拖动 / 滚轮缩放</b>两张地图（真实 Leaflet 底图）</li>
+        <li>右侧 <b>+ / −</b> 缩放，<b>⌖</b> 一键回到管网范围</li>
+        <li><b>底图切换</b>：高德矢量 ↔ 卫星影像</li>
+        <li>点 <b>图层按钮</b> → 底板上滑面板（手机②）</li>
+        <li>面板里 <b>5 个图层开关</b>，实时影响两张地图</li>
+        <li><b>设备类型过滤</b>：压力计 / 噪声仪 / 流量计，可多选</li>
+        <li>点任意<b>设备圆点</b> → 弹出详情气泡（名称 / 流量 / 压力 / 类型 / 数据源）；气泡固定在<b>最高层</b>，横向自动避开右侧按钮列，设备点靠上时翻到点下方</li>
+        <li>点底部<b>漏点卡片</b> → 地图飞向该漏点</li>
+      </ul>
+    </div>
+
+    <div class="sp-sec">
+      <div class="sp-h2"><em>6</em>落地到 uni-app 的注意点</div>
+      <ol class="il">
+        <li><b>不要用 web-view 嵌 Leaflet。</b>App 端直接用 uni-app 原生 <span class="mono">&lt;map&gt;</span> 组件 —— 它支持 <span class="mono">markers / polyline / circles / polygons</span>，性能远好于 web-view，且不吃 WebView 内存。</li>
+        <li><b>坐标系仍是 GCJ-02。</b>uni-app 的 <span class="mono">&lt;map&gt;</span> 在 App 端走高德/腾讯 SDK，一律 GCJ-02。所以 WGS84→GCJ-02 的纠偏算法必须保留，不能省。</li>
+        <li><b><span class="mono">&lt;map&gt;</span> 没有原生热力图。</b>用多层同心半透明圆模拟（原型里就是这么做的），或引入原生插件。</li>
+        <li><b>503 段底网要合并成一条 MultiPolyline。</b>分成 503 个对象会让渲染层卡顿；合并后一次提交，实测最顺。</li>
+        <li><b>图层开关用 <span class="mono">:polyline</span> 数组重绑</b>而不是逐条增删，避免频繁 setData。</li>
+        <li><b>别用 <span class="mono">@tap</span>，用 <span class="mono">@click</span></b>（雷电模拟器滚轮误触的老坑）。</li>
+      </ol>
+    </div>
+
+    <div class="foot">
+      原型文件 <span class="mono">gis-design.html</span> · 地图瓦片走在线高德服务（本机已实测连通）<br>
+      数据来源 <span class="mono">/api/gis/overview</span>（顶部连接条实时拉取，自动登录 admin）+ 历史底网 <span class="mono">pipes_web.json</span>（内置 503 段，与网站同源静态资源）<br>
+      实时获取失败会自动回退到 09-15 内置快照，演示永远可打开；视觉规格逐条对齐 <span class="mono">vue-frontend/src/components/gis/OlMapView.vue</span>
+    </div>
+  </aside>
+</div>
+
+<script src="./leaflet/leaflet.js"></script>
+<script>
+/* ═══════════════════════════════════════════════════════════════
+   数据（真实）
+   ═══════════════════════════════════════════════════════════════ */
+const GIS = {"center":[121.5504,29.8746],"zoom":15,"pipes":[[121.544844926,29.8771152,121.545453821,29.87712768],[121.545453821,29.87712768,121.546192932,29.87713632],[121.546192932,29.87713632,121.546670197,29.87714208],[121.546670197,29.87714208,121.54705065,29.87715008],[121.54705065,29.87715008,121.54720889,29.87715808],[121.54720889,29.87715808,121.547729182,29.87715904],[121.547729182,29.87715904,121.548536231,29.8771712],[121.548536231,29.8771712,121.548868845,29.87717376],[121.548868845,29.87717376,121.549135502,29.87717888],[121.549135502,29.87717888,121.549832151,29.87718784],[121.549832151,29.87718784,121.550401698,29.87719648],[121.550401698,29.87719648,121.551284611,29.87721056],[121.551284611,29.87721056,121.551908509,29.87721376],[121.551908509,29.87721376,121.551988903,29.8772128],[121.551988903,29.8772128,121.552415781,29.87720288],[121.552415781,29.87720288,121.552423707,29.87693536],[121.552423707,29.87693536,121.552433331,29.8763904],[121.552433331,29.8763904,121.552434747,29.87623648],[121.552434747,29.87623648,121.552411535,29.87623552],[121.552411535,29.87623552,121.552386907,29.87620096],[121.552423707,29.87693536,121.552764813,29.87684192],[121.552764813,29.87684192,121.553451837,29.87663552],[121.553451837,29.87663552,121.553591393,29.87658304],[121.553451837,29.87663552,121.553460896,29.87666368],[121.553460896,29.87666368,121.553500526,29.87667424],[121.553591393,29.87658304,121.553590827,29.87648384],[121.553591393,29.87658304,121.554091588,29.87637856],[121.554091588,29.87637856,121.554780594,29.87611552],[121.554780594,29.87611552,121.554881369,29.87608128],[121.554881369,29.87608128,121.55483183,29.87588704],[121.554780594,29.87611552,121.55476644,29.87607616],[121.55476644,29.87607616,121.554801541,29.87606496],[121.554881369,29.87608128,121.555454313,29.87586528],[121.555454313,29.87586528,121.555420627,29.87575616],[121.555454313,29.87586528,121.555616516,29.87580416],[121.555616516,29.87580416,121.55559755,29.87574304],[121.55559755,29.87574304,121.555542916,29.87576576],[121.555616516,29.87580416,121.556023295,29.8756464],[121.556023295,29.8756464,121.556037166,29.87558752],[121.556037166,29.87558752,121.556084439,29.8755776],[121.556084439,29.8755776,121.556136242,29.87556416],[121.556136242,29.87556416,121.556143036,29.87559968],[121.556143036,29.87559968,121.556216636,29.87557664],[121.556084439,29.8755776,121.556087836,29.87452576],[121.556087836,29.87452576,121.556058963,29.87452704],[121.556058963,29.87452704,121.556058963,29.87448576],[121.556087836,29.87452576,121.556095479,29.87357504],[121.556095479,29.87357504,121.55609463,29.87352032],[121.55609463,29.87352032,121.555897327,29.87353024],[121.556095479,29.87357504,121.556021031,29.87357792],[121.556021031,29.87357792,121.556021031,29.8736592],[121.55609463,29.87352032,121.556096895,29.87252288],[121.556216636,29.87557664,121.556879599,29.87531904],[121.556216636,29.87557664,121.556202199,29.87552192],[121.556202199,29.87552192,121.556266174,29.87550432],[121.556879599,29.87531904,121.556866294,29.87527616],[121.556879599,29.87531904,121.55747519,29.87509248],[121.55747519,29.87509248,121.557538882,29.87506528],[121.557538882,29.87506528,121.557534352,29.875024],[121.557534352,29.875024,121.558107297,29.8748192],[121.55747519,29.87509248,121.557460753,29.87505184],[121.558107297,29.8748192,121.558255063,29.87476256],[121.558255063,29.87476256,121.558259592,29.87399776],[121.558107297,29.8748192,121.55811862,29.87486048],[121.55811862,29.87486048,121.558184577,29.87483904],[121.558259592,29.87399776,121.558323567,29.87399744],[121.558323567,29.87399744,121.558322435,29.87408864],[121.558259592,29.87399776,121.558266952,29.87357024],[121.558266952,29.87357024,121.55829073,29.87353824],[121.55829073,29.87353824,121.558296392,29.87335264],[121.558296392,29.87335264,121.558296675,29.87288768],[121.558296675,29.87288768,121.558336871,29.87281792],[121.558336871,29.87281792,121.558335739,29.87271328],[121.558296392,29.87335264,121.558211186,29.87335328],[121.558211186,29.87335328,121.558211186,29.87326368],[121.558335739,29.87271328,121.558334041,29.8726512],[121.558334041,29.8726512,121.558332908,29.87253632],[121.558332908,29.87253632,121.558279124,29.87253632],[121.558279124,29.87253632,121.558279407,29.87234816],[121.558279407,29.87234816,121.558240909,29.87234912],[121.558240909,29.87234912,121.558240909,29.872392],[121.558334041,29.8726512,121.558404243,29.87264768],[121.558404243,29.87264768,121.55864599,29.8726496],[121.558335739,29.87271328,121.558403394,29.8727104],[121.558403394,29.8727104,121.558403394,29.87308128],[121.558403394,29.8727104,121.558640045,29.872712],[121.552434747,29.87623648,121.552447485,29.8752848],[121.552447485,29.8752848,121.552423141,29.8752848],[121.552423141,29.8752848,121.552423141,29.87524576],[121.552447485,29.8752848,121.552461639,29.87440672],[121.552461639,29.87440672,121.552425122,29.8744064],[121.552425122,29.8744064,121.552427104,29.87436096],[121.552461639,29.87440672,121.552469282,29.87426464],[121.552469282,29.87426464,121.552467867,29.87422752],[121.552467867,29.87422752,121.552534389,29.87422464],[121.552534389,29.87422464,121.552833317,29.87421824],[121.552469282,29.87426464,121.552287548,29.87426176],[121.552287548,29.87426176,121.552269714,29.87426176],[121.552269714,29.87426176,121.552260372,29.87568992],[121.552287548,29.87426176,121.552287548,29.87429376],[121.552534389,29.87422464,121.552534389,29.87401824],[121.552534389,29.87401824,121.552465602,29.87379456],[121.552465602,29.87379456,121.554093569,29.87382464],[121.554093569,29.87382464,121.554089606,29.87372864],[121.554089606,29.87372864,121.554200855,29.87373088],[121.554200855,29.87373088,121.554208498,29.87366848],[121.554208498,29.87366848,121.554207083,29.8735456],[121.554207083,29.8735456,121.554172831,29.87354528],[121.554172831,29.87354528,121.554172831,29.87350688],[121.554207083,29.8735456,121.554226332,29.87250176],[121.554226332,29.87250176,121.554196326,29.87250112],[121.554196326,29.87250112,121.554196326,29.87254464],[121.554226332,29.87250176,121.554225483,29.8724464],[121.554225483,29.8724464,121.554428165,29.87245984],[121.554225483,29.8724464,121.554240202,29.87147648],[121.554240202,29.87147648,121.554203686,29.87147712],[121.554203686,29.87147712,121.554203686,29.87152832],[121.554240202,29.87147648,121.554263132,29.87061408],[121.553590827,29.87648384,121.553610643,29.87419616],[121.553610643,29.87419616,121.553005144,29.874216],[121.553610643,29.87419616,121.553758125,29.87419616],[121.553758125,29.87419616,121.553758125,29.87412128],[121.553758125,29.87412128,121.554010062,29.8741136],[121.554010062,29.8741136,121.55403469,29.87415776],[121.55403469,29.87415776,121.554090456,29.87423904],[121.554090456,29.87423904,121.55419123,29.87424384],[121.55419123,29.87424384,121.554189249,29.87407392],[121.554189249,29.87407392,121.554189249,29.87392416],[121.554189249,29.87407392,121.55437806,29.87405728],[121.55437806,29.87405728,121.554397592,29.87405824],[121.554397592,29.87405824,121.554391082,29.87464064],[121.55437806,29.87405728,121.554386836,29.87358368],[121.554386836,29.87358368,121.554408632,29.8735824],[121.554408632,29.8735824,121.554447697,29.873584],[121.554447697,29.873584,121.554491857,29.87358368],[121.554491857,29.87358368,121.554494121,29.8735376],[121.55419123,29.87424384,121.5541884,29.87472192],[121.5541884,29.87472192,121.554133483,29.8747232],[121.554133483,29.8747232,121.554133483,29.87478496],[121.5541884,29.87472192,121.554193778,29.87507584],[121.552465602,29.87379456,121.552454562,29.87350144],[121.552454562,29.87350144,121.552440974,29.87330336],[121.552440974,29.87330336,121.552450033,29.87327424],[121.552450033,29.87327424,121.552472113,29.87328384],[121.552472113,29.87328384,121.552483436,29.87324704],[121.552450033,29.87327424,121.552660075,29.872504],[121.552660075,29.872504,121.552709613,29.87252384],[121.552709613,29.87252384,121.552726032,29.87247392],[121.552660075,29.872504,121.552932394,29.8715824],[121.552932394,29.8715824,121.552940886,29.87154496],[121.552932394,29.8715824,121.552917108,29.87157728],[121.551988903,29.8772128,121.551980128,29.87759424],[121.551980128,29.87759424,121.5519739,29.8776832],[121.5519739,29.8776832,121.551714037,29.87767616],[121.5519739,29.8776832,121.552175167,29.87768384],[121.552175167,29.87768384,121.552622426,29.8776896],[121.552622426,29.8776896,121.5526697,29.87777568],[121.5526697,29.87777568,121.552956455,29.87777952],[121.552956455,29.87777952,121.554430712,29.87780416],[121.554430712,29.87780416,121.554597161,29.87780384],[121.554597161,29.87780384,121.555949412,29.8778224],[121.555949412,29.8778224,121.556048489,29.87782528],[121.556048489,29.87782528,121.556047357,29.87784544],[121.556047357,29.87784544,121.556281743,29.87785184],[121.556281743,29.87785184,121.556328168,29.87785184],[121.556328168,29.87785184,121.556328168,29.87780672],[121.556328168,29.87785184,121.556327884,29.87801472],[121.556327884,29.87801472,121.556369213,29.87801472],[121.54705065,29.87715008,121.54705518,29.87709408],[121.54705518,29.87709408,121.547074995,29.87673344],[121.547074995,29.87673344,121.547037346,29.87673376],[121.547037346,29.87673376,121.547042158,29.87619776],[121.548536231,29.8771712,121.548523492,29.87752288],[121.548523492,29.87752288,121.548536231,29.87794208],[121.548536231,29.87794208,121.548664464,29.87794208],[121.548664464,29.87794208,121.548664464,29.87882144],[121.551284611,29.87721056,121.551284611,29.8763904],[121.551284611,29.8763904,121.551284611,29.87507584],[121.551284611,29.87507584,121.551054471,29.87506432],[121.551054471,29.87506432,121.551054471,29.874712],[121.551284611,29.8763904,121.550843862,29.8763904],[121.552940886,29.87154496,121.553021845,29.87127936],[121.553021845,29.87127936,121.553063741,29.8712928],[121.553063741,29.8712928,121.553318226,29.87140064],[121.553318226,29.87140064,121.553298976,29.87146592],[121.553298976,29.87146592,121.553380502,29.8714896],[121.553380502,29.8714896,121.553669805,29.87157728],[121.553669805,29.87157728,121.553701227,29.87146592],[121.553701227,29.87146592,121.553830592,29.87101184],[121.551054471,29.874712,121.55143549,29.8747232],[121.551054471,29.874712,121.549741849,29.8747232],[121.549741849,29.8747232,121.549268264,29.874712],[121.549268264,29.874712,121.549256375,29.87506432],[121.549256375,29.87506432,121.548868845,29.87506432],[121.549268264,29.874712,121.547859114,29.874712],[121.547859114,29.874712,121.547861096,29.87480608],[121.547861096,29.87480608,121.547711632,29.87481056],[121.547711632,29.87481056,121.54770597,29.874712],[121.54770597,29.874712,121.547218797,29.874712],[121.549741849,29.8747232,121.549751474,29.8744592],[121.549751474,29.8744592,121.549751474,29.87350144],[121.549751474,29.87350144,121.549751474,29.8724464],[121.549751474,29.87350144,121.54996463,29.87350144],[121.54996463,29.87350144,121.549978784,29.87316704],[121.549751474,29.8724464,121.549012647,29.8724464],[121.549012647,29.8724464,121.547686155,29.8724464],[121.549751474,29.8744592,121.549777234,29.87445888],[121.549777234,29.87445888,121.549878292,29.8744592],[121.549878292,29.8744592,121.550123718,29.8744592],[121.550123718,29.8744592,121.550196186,29.8744592],[121.550196186,29.8744592,121.550194204,29.87448704],[121.550194204,29.87448704,121.550280259,29.87448704],[121.550280259,29.87448704,121.55037424,29.87448704],[121.55037424,29.87448704,121.550376222,29.8744592],[121.550376222,29.8744592,121.550376222,29.87442656],[121.550376222,29.87442656,121.550407926,29.87442656],[121.550407926,29.87442656,121.550407926,29.87428768],[121.550407926,29.87428768,121.550376222,29.87428768],[121.550376222,29.87428768,121.550376222,29.87420704],[121.550376222,29.87420704,121.550376222,29.87417312],[121.550376222,29.87417312,121.550402831,29.87417088],[121.550402831,29.87417088,121.550402831,29.87399968],[121.549751474,29.8724464,121.549831867,29.8724464],[121.549831867,29.8724464,121.550099657,29.8724464],[121.550099657,29.8724464,121.550163066,29.8724128],[121.550163066,29.8724128,121.550183164,29.8724464],[121.550183164,29.8724464,121.550228456,29.87241632],[121.550163066,29.8724128,121.550413305,29.87224288],[121.550413305,29.87224288,121.550437083,29.87228288],[121.550437083,29.87228288,121.550658448,29.87226976],[121.550658448,29.87226976,121.550652503,29.87237504],[121.550652503,29.87237504,121.550709685,29.87237248],[121.550709685,29.87237248,121.55079857,29.87237248],[121.55079857,29.87237248,121.550892834,29.87237248],[121.550892834,29.87237248,121.550892834,29.8724048],[121.550892834,29.8724048,121.550975493,29.8724128],[121.550975493,29.8724128,121.550976625,29.87237248],[121.550976625,29.87237248,121.550976625,29.87226976],[121.550976625,29.87226976,121.550948034,29.87226976],[121.550948034,29.87226976,121.550948034,29.87216736],[121.550948034,29.87216736,121.550976625,29.87216736],[121.550976625,29.87216736,121.55106268,29.87216736],[121.550975493,29.8724128,121.551234224,29.8724048],[121.551234224,29.8724048,121.551329337,29.8724048],[121.551329337,29.8724048,121.551331602,29.87244864],[121.551331602,29.87244864,121.551474555,29.87245024],[121.551474555,29.87245024,121.551606468,29.87244864],[121.551474555,29.87245024,121.55147229,29.87250976],[121.55147229,29.87250976,121.551368968,29.87259776],[121.551368968,29.87259776,121.551368968,29.8727408],[121.551368968,29.8727408,121.551368968,29.87278848],[121.551368968,29.87278848,121.551411146,29.87279136],[121.549012647,29.8724464,121.549010665,29.87236768],[121.549010665,29.87236768,121.549010665,29.87199616],[121.549010665,29.87199616,121.549010665,29.87194784],[121.549010665,29.87194784,121.549151637,29.87195104],[121.549151637,29.87195104,121.549151637,29.871832],[121.549151637,29.871832,121.549172868,29.87183072],[121.549172868,29.87183072,121.549172868,29.87180416],[121.549172868,29.87180416,121.549227501,29.87180192],[121.549227501,29.87180192,121.549227501,29.87177472],[121.549227501,29.87177472,121.549267981,29.87177312],[121.554430712,29.87780416,121.554428165,29.87785728],[121.554428165,29.87785728,121.554428165,29.87804672],[121.554428165,29.87804672,121.554584988,29.87817408],[121.554584988,29.87817408,121.554580742,29.87825952],[121.554580742,29.87825952,121.554764175,29.87826272],[121.554764175,29.87826272,121.555144629,29.87826272],[121.555144629,29.87826272,121.555144629,29.87837504],[121.554764175,29.87826272,121.554768421,29.87818688],[121.554768421,29.87818688,121.554881085,29.87819104],[121.556096895,29.87252288,121.556177854,29.87252672],[121.556177854,29.87252672,121.556372044,29.87252672],[121.556372044,29.87252672,121.556374026,29.87241344],[121.556374026,29.87241344,121.556490653,29.87240928],[121.556096895,29.87252288,121.555791173,29.87252672],[121.555791173,29.87252672,121.555785512,29.87241344],[121.555785512,29.87241344,121.555545181,29.87241344],[121.555545181,29.87241344,121.555404492,29.87252672],[121.555404492,29.87252672,121.555398831,29.8726512],[121.555404492,29.87252672,121.555071312,29.87252672],[121.555071312,29.87252672,121.555080654,29.8726512],[121.556177854,29.87252672,121.556169362,29.8729088],[121.556096895,29.87252288,121.556097744,29.87205184],[121.556097744,29.87205184,121.556159455,29.87205184],[121.556159455,29.87205184,121.556391576,29.87205184],[121.556391576,29.87205184,121.556490653,29.87205184],[121.556490653,29.87205184,121.556631058,29.87212704],[121.556631058,29.87212704,121.556749384,29.87213024],[121.556749384,29.87213024,121.556749384,29.87202912],[121.556749384,29.87202912,121.557246748,29.87199904],[121.557246748,29.87199904,121.557492457,29.87199904],[121.557246748,29.87199904,121.557246748,29.87190176],[121.557246748,29.87190176,121.557359412,29.87189184],[121.552764813,29.87684192,121.552784628,29.8769264],[121.552415781,29.87720288,121.5526697,29.8771968],[121.5526697,29.8771968,121.552956455,29.8771968],[121.552956455,29.8771968,121.553542704,29.87706656],[121.553542704,29.87706656,121.553548932,29.87700736],[121.553548932,29.87700736,121.553746519,29.87700736],[121.553746519,29.87700736,121.553959958,29.87706656],[121.553959958,29.87706656,121.55395005,29.87712704],[121.55395005,29.87712704,121.554039502,29.87712992],[121.553959958,29.87706656,121.554215858,29.87706656],[121.554215858,29.87706656,121.554551019,29.87706656],[121.554551019,29.87706656,121.554549038,29.87710688],[121.554549038,29.87710688,121.554688311,29.87710944],[121.554688311,29.87710944,121.554689726,29.87706656],[121.554689726,29.87706656,121.554891842,29.87706656],[121.554891842,29.87706656,121.554895522,29.87696864],[121.554895522,29.87696864,121.554895522,29.87671136],[121.554895522,29.87671136,121.554983559,29.87658304],[121.554983559,29.87658304,121.555122832,29.87658304],[121.555122832,29.87658304,121.555125097,29.8765104],[121.555125097,29.8765104,121.555240591,29.87651456],[121.555122832,29.87658304,121.555394584,29.87658304],[121.554891842,29.87706656,121.555404492,29.87706656],[121.555404492,29.87706656,121.555551974,29.87706656],[121.555551974,29.87706656,121.55604396,29.87706656],[121.55604396,29.87706656,121.556048489,29.87700736],[121.556048489,29.87700736,121.556369213,29.87700736],[121.556369213,29.87700736,121.556369213,29.8769264],[121.556369213,29.8769264,121.556287688,29.87683744],[121.544844926,29.8771152,121.544852286,29.87692096],[121.544852286,29.87692096,121.544932396,29.87694048],[121.544932396,29.87694048,121.545066574,29.87694048],[121.545066574,29.87694048,121.545136211,29.87694048],[121.545136211,29.87694048,121.54521802,29.87694048],[121.544852286,29.87692096,121.544852286,29.876416],[121.544852286,29.876416,121.544852286,29.87573312],[121.544852286,29.87573312,121.544852286,29.87497824],[121.544852286,29.87497824,121.544900692,29.874976],[121.544900692,29.874976,121.545007978,29.87497824],[121.545007978,29.87497824,121.545333797,29.87497824],[121.545333797,29.87497824,121.545336628,29.8750096],[121.545336628,29.8750096,121.545402585,29.87500896],[121.545402585,29.87500896,121.545443065,29.87501088],[121.545443065,29.87501088,121.545552049,29.8750096],[121.545552049,29.8750096,121.545556861,29.87497824],[121.545556861,29.87497824,121.545587716,29.87497824],[121.545587716,29.87497824,121.545587716,29.87481504],[121.545587716,29.87481504,121.545552049,29.87481376],[121.545552049,29.87481376,121.545552049,29.87469792],[121.545552049,29.87469792,121.545587716,29.87469472],[121.545587716,29.87469472,121.545587716,29.87444512],[121.544852286,29.87497824,121.544811523,29.87497824],[121.544811523,29.87497824,121.544811523,29.87483008],[121.544811523,29.87497824,121.544707351,29.874976],[121.544707351,29.874976,121.544707351,29.87461664],[121.544707351,29.87461664,121.544707351,29.87443424],[121.544707351,29.87443424,121.544707351,29.87436928],[121.544707351,29.87436928,121.544764249,29.87437056],[121.544707351,29.87461664,121.544541469,29.87461312],[121.544541469,29.87461312,121.544538355,29.87457824],[121.544538355,29.87457824,121.544496743,29.87457824],[121.544707351,29.874976,121.544604029,29.87497824],[121.544604029,29.87497824,121.544292646,29.874976],[121.544292646,29.874976,121.544292646,29.87501056],[121.544292646,29.87501056,121.54425528,29.87500896],[121.54425528,29.87500896,121.544254714,29.87499104],[121.544254714,29.87499104,121.544216781,29.87499008],[121.544216781,29.87499008,121.544215932,29.874976],[121.544215932,29.874976,121.54417064,29.874976],[121.54417064,29.874976,121.543785374,29.87497824],[121.543785374,29.87497824,121.543431247,29.87497824],[121.544604029,29.87497824,121.544604312,29.87506624],[121.544707351,29.87436928,121.544717259,29.87419968],[121.544717259,29.87419968,121.544774723,29.87419968],[121.543431247,29.87497824,121.54290048,29.87497824],[121.54290048,29.87497824,121.54288576,29.8755104],[121.54288576,29.8755104,121.54290048,29.87582208],[121.54290048,29.87582208,121.54288576,29.876416],[121.54288576,29.876416,121.54313147,29.876416],[121.54313147,29.876416,121.543121562,29.8766176],[121.543121562,29.8766176,121.543549289,29.87660096],[121.543549289,29.87660096,121.543549289,29.876416],[121.543549289,29.876416,121.543967109,29.876416],[121.54288576,29.876416,121.54290048,29.87673376],[121.54290048,29.87673376,121.54313147,29.8771152],[121.54313147,29.8771152,121.54313147,29.87794208],[121.54313147,29.87794208,121.54313147,29.87819232],[121.54313147,29.87794208,121.542654771,29.87794208],[121.542654771,29.87794208,121.541519072,29.87794208],[121.541519072,29.87794208,121.541273362,29.87794208],[121.541273362,29.87794208,121.541273362,29.8782368],[121.541273362,29.8782368,121.540845635,29.8782368],[121.540845635,29.8782368,121.540845635,29.87726304],[121.540845635,29.87726304,121.540845635,29.87707168],[121.540845635,29.87707168,121.540845635,29.8766176],[121.540845635,29.8766176,121.541273362,29.8766176],[121.541273362,29.8766176,121.541691182,29.8766176],[121.54290048,29.87497824,121.541448869,29.87497824],[121.541448869,29.87497824,121.541448869,29.87443424],[121.541448869,29.87443424,121.541448869,29.87330336],[121.541448869,29.87330336,121.541448869,29.8727408],[121.541448869,29.8727408,121.541932079,29.8727408],[121.541932079,29.8727408,121.541909999,29.87236768],[121.541909999,29.87236768,121.542356692,29.87236768],[121.542356692,29.87236768,121.542356692,29.87199616],[121.542356692,29.87199616,121.542608063,29.87199616],[121.541448869,29.87497824,121.541119369,29.87497824],[121.541119369,29.87497824,121.540845635,29.87497824],[121.540845635,29.87497824,121.540845635,29.8747984],[121.540845635,29.8747984,121.540197109,29.87480384],[121.540197109,29.87480384,121.540211546,29.87497824],[121.540211546,29.87497824,121.539552829,29.87497824],[121.541119369,29.87497824,121.541097289,29.8755104],[121.541097289,29.8755104,121.541119369,29.87608128],[121.541448869,29.87330336,121.542211758,29.87330336],[121.542211758,29.87330336,121.543016824,29.87330336],[121.543016824,29.87330336,121.543644969,29.87308128],[121.543644969,29.87308128,121.543967109,29.8730656],[121.543967109,29.8730656,121.544436165,29.8730656],[121.544436165,29.8730656,121.544423427,29.87336416],[121.544423427,29.87336416,121.544774723,29.87336416],[121.544436165,29.8730656,121.545007978,29.87308128],[121.545007978,29.87308128,121.545020433,29.8724464],[121.545020433,29.8724464,121.545365785,29.8724464],[121.544216781,29.87713632,121.544844926,29.8771152],[121.544844926,29.8771152,121.544852286,29.87752288],[121.544852286,29.87752288,121.545287939,29.87794208],[121.545287939,29.87794208,121.545767186,29.87794208],[121.545767186,29.87794208,121.546740683,29.87794208],[121.546740683,29.87794208,121.546827021,29.87837504],[121.546827021,29.87837504,121.547361184,29.87837504],[121.556369213,29.87700736,121.556879599,29.87700736],[121.556879599,29.87700736,121.557575964,29.87700736],[121.557575964,29.87700736,121.557932923,29.87700736],[121.556879599,29.87700736,121.556879599,29.87671136],[121.556879599,29.87671136,121.556879599,29.87638816],[121.556879599,29.87638816,121.557083696,29.8765104],[121.557083696,29.8765104,121.557575964,29.8765104],[121.557575964,29.8765104,121.557575964,29.87638816],[121.557575964,29.87638816,121.557855643,29.87638816],[121.542211758,29.87330336,121.542201284,29.87359136],[121.542201284,29.87359136,121.542356692,29.8738704],[121.542356692,29.8738704,121.54280565,29.8738816],[121.54280565,29.8738816,121.543374915,29.8738816],[121.542356692,29.8738704,121.542356692,29.87403328],[121.542356692,29.87403328,121.542356692,29.87423712],[121.542356692,29.87423712,121.542511818,29.87423712],[121.541448869,29.87443424,121.541258925,29.87443424],[121.541258925,29.87443424,121.541252415,29.87423712],[121.539552829,29.87497824,121.539540657,29.875128],[121.539540657,29.875128,121.539235218,29.875128],[121.539235218,29.875128,121.53900989,29.875128],[121.539552829,29.87497824,121.539339673,29.87497824],[121.539339673,29.87497824,121.53913869,29.87497824],[121.539552829,29.87497824,121.539552829,29.87461312],[121.539552829,29.87461312,121.539552829,29.8743088],[121.541448869,29.87330336,121.541298273,29.87330336],[121.541298273,29.87330336,121.540933105,29.87330336],[121.540933105,29.87330336,121.540806005,29.87330336],[121.540806005,29.87330336,121.54056256,29.87330336],[121.54056256,29.87330336,121.540554633,29.87317536],[121.540554633,29.87317536,121.540424136,29.87317536],[121.540424136,29.87317536,121.540397527,29.87330336],[121.540397527,29.87330336,121.540061516,29.87330336],[121.540933105,29.87330336,121.540933105,29.8734272],[121.540933105,29.8734272,121.540813931,29.8734272],[121.554240202,29.87147648,121.554395894,29.87147712],[121.554395894,29.87147712,121.554399291,29.87154496],[121.554399291,29.87154496,121.554494121,29.87154496],[121.554494121,29.87154496,121.554600841,29.87147712],[121.554600841,29.87147712,121.554758231,29.87147712],[121.554758231,29.87147712,121.555005639,29.87147712],[121.555005639,29.87147712,121.555000543,29.87131616],[121.555000543,29.87131616,121.555005639,29.87112448],[121.549135502,29.87717888,121.54912248,29.87673376],[121.54912248,29.87673376,121.549422257,29.87673376],[121.549422257,29.87673376,121.549412066,29.8763904],[121.556328168,29.87785184,121.556443945,29.87785728],[121.556443945,29.87785728,121.556574443,29.87785984],[121.556097744,29.87205184,121.556097744,29.87167648],[121.556097744,29.87167648,121.556097744,29.87130496],[121.556097744,29.87130496,121.556097744,29.87097312],[121.541448869,29.8727408,121.541448869,29.87194784],[121.541448869,29.87194784,121.541448869,29.87127936],[121.541448869,29.87127936,121.541119369,29.87127936],[121.541119369,29.87127936,121.541119369,29.87089888],[121.542608063,29.87199616,121.54290048,29.87199616],[121.54290048,29.87199616,121.54290048,29.871832],[121.54290048,29.871832,121.543203654,29.871832],[121.543203654,29.871832,121.543203654,29.87199616],[121.543203654,29.87199616,121.543752821,29.87199616],[121.543752821,29.87199616,121.544292646,29.87199616],[121.543752821,29.87199616,121.543746027,29.87220192],[121.543746027,29.87220192,121.544000795,29.87219456],[121.555785512,29.87241344,121.555791173,29.87224288],[121.555791173,29.87224288,121.555704552,29.87207296],[121.555704552,29.87207296,121.555704552,29.87185728],[121.540845635,29.87726304,121.540656258,29.87725632],[121.540656258,29.87725632,121.540655974,29.87706944],[121.539540657,29.875128,121.539552829,29.8755104],[121.539552829,29.8755104,121.539540657,29.87587968],[121.547729182,29.87715904,121.547729182,29.87688128],[121.547729182,29.87688128,121.547793158,29.87688128],[121.547793158,29.87688128,121.547801084,29.87665952],[121.547801084,29.87665952,121.547793158,29.876312],[121.547686155,29.8724464,121.547279092,29.8724464],[121.547686155,29.8724464,121.547675964,29.87226976],[121.547675964,29.87226976,121.547686155,29.87194784],[121.547686155,29.87194784,121.547454316,29.87194784]],"segments":[{"pipeId":"P-18","zoneId":3,"fromNode":"NC03-TB","toNode":"NC03-NO","diameterMm":100,"fromLng":121.55226289120715,"fromLat":29.86720261614795,"toLng":121.5539187945024,"toLat":29.86648092016238,"lengthM":178.871926023896,"avgFlow":44.95,"avgPress":0.39},{"pipeId":"P-15","zoneId":3,"fromNode":"NC03-IN","toNode":"NC03-TB","diameterMm":200,"fromLng":121.5504,"fromLat":29.868285160126298,"toLng":121.55226289120715,"toLat":29.86720261614795,"lengthM":216.31765036924372,"avgFlow":117.53,"avgPress":0.3955},{"pipeId":"P-14","zoneId":3,"fromNode":"NC03-IN","toNode":"NC03-TA","diameterMm":200,"fromLng":121.5504,"fromLat":29.868285160126298,"toLng":121.55226289120715,"toLat":29.869367704104647,"lengthM":216.31604463940138,"avgFlow":165.345,"avgPress":0.3945},{"pipeId":"P-17","zoneId":3,"fromNode":"NC03-TA","toNode":"NC03-PB","diameterMm":100,"fromLng":121.55226289120715,"fromLat":29.869367704104647,"toLng":121.5539187945024,"toLat":29.87008940009021,"lengthM":178.86782227797798,"avgFlow":140.58,"avgPress":0.3925},{"pipeId":"P-16","zoneId":3,"fromNode":"NC03-IN","toNode":"NC03-PA","diameterMm":150,"fromLng":121.5504,"fromLat":29.868285160126298,"toLng":121.54853710879284,"toLat":29.868285160126298,"lengthM":179.9803319440044,"avgFlow":190.11,"avgPress":0.399},{"pipeId":"P-2","zoneId":1,"fromNode":"DC01-IN","toNode":"DC01-TA","diameterMm":200,"fromLng":121.5576445769167,"fromLat":29.8746,"toLng":121.55950746812385,"toLat":29.87568254397835,"lengthM":216.30667692750984,"avgFlow":130.39,"avgPress":0.417},{"pipeId":"P-4","zoneId":1,"fromNode":"DC01-IN","toNode":"DC01-PA","diameterMm":150,"fromLng":121.5576445769167,"fromLat":29.8746,"toLng":121.55578168570955,"toLat":29.8746,"lengthM":179.9689964129515,"avgFlow":210.92,"avgPress":0.425},{"pipeId":"P-3","zoneId":1,"fromNode":"DC01-IN","toNode":"DC01-TB","diameterMm":200,"fromLng":121.5576445769167,"fromLat":29.8746,"toLng":121.55950746812385,"toLat":29.873517456021652,"lengthM":216.3082829362045,"avgFlow":181.14,"avgPress":0.4165},{"pipeId":"P-6","zoneId":1,"fromNode":"DC01-TB","toNode":"DC01-NO","diameterMm":100,"fromLng":121.55950746812385,"fromLat":29.873517456021652,"toLng":121.5611633714191,"toLat":29.872795760036087,"lengthM":178.86294864665405,"avgFlow":151.36,"avgPress":0.408},{"pipeId":"P-11","zoneId":2,"fromNode":"XC02-TA","toNode":"XC02-PB","diameterMm":100,"fromLng":121.54501831429045,"fromLat":29.87568254397835,"toLng":121.54667421758569,"toLat":29.876404239963914,"lengthM":178.85884415912784,"avgFlow":43.94,"avgPress":0.434},{"pipeId":"P-5","zoneId":1,"fromNode":"DC01-TA","toNode":"DC01-PB","diameterMm":100,"fromLng":121.55950746812385,"fromLat":29.87568254397835,"toLng":121.5611633714191,"toLat":29.876404239963914,"lengthM":178.85884416089425,"avgFlow":49.86,"avgPress":0.405},{"pipeId":"P-10","zoneId":2,"fromNode":"XC02-IN","toNode":"XC02-PA","diameterMm":150,"fromLng":121.54315542308329,"fromLat":29.8746,"toLng":121.54129253187614,"toLat":29.8746,"lengthM":179.96899641432435,"avgFlow":207.91,"avgPress":0.451},{"pipeId":"P-8","zoneId":2,"fromNode":"XC02-IN","toNode":"XC02-TA","diameterMm":200,"fromLng":121.54315542308329,"fromLat":29.8746,"toLng":121.54501831429045,"toLat":29.87568254397835,"lengthM":216.30667692856852,"avgFlow":125.925,"avgPress":0.4485},{"pipeId":"P-12","zoneId":2,"fromNode":"XC02-TB","toNode":"XC02-NO","diameterMm":100,"fromLng":121.54501831429045,"fromLat":29.873517456021652,"toLng":121.54667421758569,"toLat":29.872795760036087,"lengthM":178.86294864277005,"avgFlow":157.91,"avgPress":0.447},{"pipeId":"P-9","zoneId":2,"fromNode":"XC02-IN","toNode":"XC02-TB","diameterMm":200,"fromLng":121.54315542308329,"fromLat":29.8746,"toLng":121.54501831429045,"toLat":29.873517456021652,"lengthM":216.30828293726307,"avgFlow":182.91,"avgPress":0.453}],"devices":[{"deviceId":"DC01-IN","deviceName":"鄞州-进水表","zoneId":1,"deviceType":4,"avgFlow":210.92,"avgPress":0.425,"noiseDb":null,"noiseFreq":null,"isAbnormal":false,"abnormalType":"NONE","dataSource":2,"lng":null,"lat":null},{"deviceId":"DC01-N1","deviceName":"鄞州-相关仪上游","zoneId":1,"deviceType":2,"avgFlow":null,"avgPress":null,"noiseDb":31.0,"noiseFreq":179.8,"isAbnormal":false,"abnormalType":"NONE","dataSource":1,"lng":null,"lat":null},{"deviceId":"DC01-N2","deviceName":"鄞州-相关仪下游","zoneId":1,"deviceType":2,"avgFlow":null,"avgPress":null,"noiseDb":33.8,"noiseFreq":186.7,"isAbnormal":false,"abnormalType":"NONE","dataSource":1,"lng":null,"lat":null},{"deviceId":"DC01-NO","deviceName":"鄞州-噪声仪","zoneId":1,"deviceType":2,"avgFlow":null,"avgPress":null,"noiseDb":38.2,"noiseFreq":140.4,"isAbnormal":false,"abnormalType":"NONE","dataSource":1,"lng":null,"lat":null},{"deviceId":"DC01-PA","deviceName":"鄞州-压力A","zoneId":1,"deviceType":1,"avgFlow":null,"avgPress":0.425,"noiseDb":null,"noiseFreq":null,"isAbnormal":false,"abnormalType":"NONE","dataSource":1,"lng":null,"lat":null},{"deviceId":"DC01-PB","deviceName":"鄞州-压力B","zoneId":1,"deviceType":1,"avgFlow":null,"avgPress":0.401,"noiseDb":null,"noiseFreq":null,"isAbnormal":false,"abnormalType":"NONE","dataSource":1,"lng":null,"lat":null},{"deviceId":"DC01-PC","deviceName":"鄞州-压力C","zoneId":1,"deviceType":1,"avgFlow":null,"avgPress":0.41,"noiseDb":null,"noiseFreq":null,"isAbnormal":false,"abnormalType":"NONE","dataSource":1,"lng":null,"lat":null},{"deviceId":"DC01-PD","deviceName":"鄞州-压力D","zoneId":1,"deviceType":1,"avgFlow":null,"avgPress":0.411,"noiseDb":null,"noiseFreq":null,"isAbnormal":false,"abnormalType":"NONE","dataSource":1,"lng":null,"lat":null},{"deviceId":"DC01-PE","deviceName":"鄞州-压力E","zoneId":1,"deviceType":1,"avgFlow":null,"avgPress":0.399,"noiseDb":null,"noiseFreq":null,"isAbnormal":false,"abnormalType":"NONE","dataSource":1,"lng":null,"lat":null},{"deviceId":"DC01-TA","deviceName":"鄞州-末梢表A","zoneId":1,"deviceType":4,"avgFlow":49.86,"avgPress":0.409,"noiseDb":null,"noiseFreq":null,"isAbnormal":false,"abnormalType":"NONE","dataSource":2,"lng":null,"lat":null},{"deviceId":"DC01-TB","deviceName":"鄞州-末梢表B","zoneId":1,"deviceType":4,"avgFlow":151.36,"avgPress":0.408,"noiseDb":null,"noiseFreq":null,"isAbnormal":false,"abnormalType":"NONE","dataSource":2,"lng":null,"lat":null},{"deviceId":"NC03-IN","deviceName":"奉化-进水表","zoneId":3,"deviceType":4,"avgFlow":190.11,"avgPress":0.401,"noiseDb":null,"noiseFreq":null,"isAbnormal":false,"abnormalType":"NONE","dataSource":2,"lng":null,"lat":null},{"deviceId":"NC03-N1","deviceName":"奉化-相关仪上游","zoneId":3,"deviceType":2,"avgFlow":null,"avgPress":null,"noiseDb":39.0,"noiseFreq":179.0,"isAbnormal":false,"abnormalType":"NONE","dataSource":1,"lng":null,"lat":null},{"deviceId":"NC03-N2","deviceName":"奉化-相关仪下游","zoneId":3,"deviceType":2,"avgFlow":null,"avgPress":null,"noiseDb":36.5,"noiseFreq":235.8,"isAbnormal":false,"abnormalType":"NONE","dataSource":1,"lng":null,"lat":null},{"deviceId":"NC03-NO","deviceName":"奉化-噪声仪","zoneId":3,"deviceType":2,"avgFlow":null,"avgPress":null,"noiseDb":32.6,"noiseFreq":312.9,"isAbnormal":false,"abnormalType":"NONE","dataSource":1,"lng":null,"lat":null},{"deviceId":"NC03-PA","deviceName":"奉化-压力A","zoneId":3,"deviceType":1,"avgFlow":null,"avgPress":0.397,"noiseDb":null,"noiseFreq":null,"isAbnormal":false,"abnormalType":"NONE","dataSource":1,"lng":null,"lat":null},{"deviceId":"NC03-PB","deviceName":"奉化-压力B","zoneId":3,"deviceType":1,"avgFlow":null,"avgPress":0.397,"noiseDb":null,"noiseFreq":null,"isAbnormal":false,"abnormalType":"NONE","dataSource":1,"lng":null,"lat":null},{"deviceId":"NC03-PC","deviceName":"奉化-压力C","zoneId":3,"deviceType":1,"avgFlow":null,"avgPress":0.383,"noiseDb":null,"noiseFreq":null,"isAbnormal":false,"abnormalType":"NONE","dataSource":1,"lng":null,"lat":null},{"deviceId":"NC03-PD","deviceName":"奉化-压力D","zoneId":3,"deviceType":1,"avgFlow":null,"avgPress":0.38,"noiseDb":null,"noiseFreq":null,"isAbnormal":false,"abnormalType":"NONE","dataSource":1,"lng":null,"lat":null},{"deviceId":"NC03-PE","deviceName":"奉化-压力E","zoneId":3,"deviceType":1,"avgFlow":null,"avgPress":0.393,"noiseDb":null,"noiseFreq":null,"isAbnormal":false,"abnormalType":"NONE","dataSource":1,"lng":null,"lat":null},{"deviceId":"NC03-TA","deviceName":"奉化-末梢表A","zoneId":3,"deviceType":4,"avgFlow":140.58,"avgPress":0.388,"noiseDb":null,"noiseFreq":null,"isAbnormal":false,"abnormalType":"NONE","dataSource":2,"lng":null,"lat":null},{"deviceId":"NC03-TB","deviceName":"奉化-末梢表B","zoneId":3,"deviceType":4,"avgFlow":44.95,"avgPress":0.39,"noiseDb":null,"noiseFreq":null,"isAbnormal":false,"abnormalType":"NONE","dataSource":2,"lng":null,"lat":null},{"deviceId":"XC02-IN","deviceName":"海曙-进水表","zoneId":2,"deviceType":4,"avgFlow":207.91,"avgPress":0.459,"noiseDb":null,"noiseFreq":null,"isAbnormal":false,"abnormalType":"NONE","dataSource":2,"lng":null,"lat":null},{"deviceId":"XC02-N1","deviceName":"海曙-相关仪上游","zoneId":2,"deviceType":2,"avgFlow":null,"avgPress":null,"noiseDb":33.1,"noiseFreq":335.4,"isAbnormal":false,"abnormalType":"NONE","dataSource":1,"lng":null,"lat":null},{"deviceId":"XC02-N2","deviceName":"海曙-相关仪下游","zoneId":2,"deviceType":2,"avgFlow":null,"avgPress":null,"noiseDb":38.5,"noiseFreq":153.8,"isAbnormal":false,"abnormalType":"NONE","dataSource":1,"lng":null,"lat":null},{"deviceId":"XC02-NO","deviceName":"海曙-噪声仪","zoneId":2,"deviceType":2,"avgFlow":null,"avgPress":null,"noiseDb":36.8,"noiseFreq":92.8,"isAbnormal":false,"abnormalType":"NONE","dataSource":1,"lng":null,"lat":null},{"deviceId":"XC02-PA","deviceName":"海曙-压力A","zoneId":2,"deviceType":1,"avgFlow":null,"avgPress":0.443,"noiseDb":null,"noiseFreq":null,"isAbnormal":false,"abnormalType":"NONE","dataSource":1,"lng":null,"lat":null},{"deviceId":"XC02-PB","deviceName":"海曙-压力B","zoneId":2,"deviceType":1,"avgFlow":null,"avgPress":0.43,"noiseDb":null,"noiseFreq":null,"isAbnormal":false,"abnormalType":"NONE","dataSource":1,"lng":null,"lat":null},{"deviceId":"XC02-PC","deviceName":"海曙-压力C","zoneId":2,"deviceType":1,"avgFlow":null,"avgPress":0.44,"noiseDb":null,"noiseFreq":null,"isAbnormal":false,"abnormalType":"NONE","dataSource":1,"lng":null,"lat":null},{"deviceId":"XC02-PD","deviceName":"海曙-压力D","zoneId":2,"deviceType":1,"avgFlow":null,"avgPress":0.443,"noiseDb":null,"noiseFreq":null,"isAbnormal":false,"abnormalType":"NONE","dataSource":1,"lng":null,"lat":null},{"deviceId":"XC02-PE","deviceName":"海曙-压力E","zoneId":2,"deviceType":1,"avgFlow":null,"avgPress":0.431,"noiseDb":null,"noiseFreq":null,"isAbnormal":false,"abnormalType":"NONE","dataSource":1,"lng":null,"lat":null},{"deviceId":"XC02-TA","deviceName":"海曙-末梢表A","zoneId":2,"deviceType":4,"avgFlow":43.94,"avgPress":0.438,"noiseDb":null,"noiseFreq":null,"isAbnormal":false,"abnormalType":"NONE","dataSource":2,"lng":null,"lat":null},{"deviceId":"XC02-TB","deviceName":"海曙-末梢表B","zoneId":2,"deviceType":4,"avgFlow":157.91,"avgPress":0.447,"noiseDb":null,"noiseFreq":null,"isAbnormal":false,"abnormalType":"NONE","dataSource":2,"lng":null,"lat":null}],"balance":[{"zoneId":2,"zoneName":"海曙DMA","period":"DAY","startTime":"2026-09-19T00:00:00","endTime":"2026-09-20T00:00:00","totalInflow":1345858.51,"totalTerminal":1113331.5,"balanceAmount":232527.01,"balanceRate":17.2772,"isOverLimit":true,"statusLabel":"损耗超标"},{"zoneId":1,"zoneName":"鄞州DMA","period":"DAY","startTime":"2026-09-19T00:00:00","endTime":"2026-09-20T00:00:00","totalInflow":1325463.67,"totalTerminal":1118332.78,"balanceAmount":207130.89,"balanceRate":15.6271,"isOverLimit":true,"statusLabel":"损耗超标"},{"zoneId":3,"zoneName":"奉化DMA","period":"DAY","startTime":"2026-09-19T00:00:00","endTime":"2026-09-20T00:00:00","totalInflow":1163982.77,"totalTerminal":1110595.54,"balanceAmount":53387.23,"balanceRate":4.5866,"isOverLimit":false,"statusLabel":"正常"}],"leaks":[],"generatedAt":"2026-09-19"};
+
+const CENTER = GIS.center;            // WGS84 [lng, lat]
+const PIPES  = GIS.pipes;             // 503 段历史管网（已换算到宁波）
+let SEGS, DEVS, LEAKS, BAL;           // 由 loadData() 运行时填充；实时失败回退 GIS.*
+
+/* ═══════════ WGS84 → GCJ-02（高德瓦片纠偏，必做） ═══════════ */
+const PI = Math.PI, GCJ_A = 6378245.0, GCJ_EE = 0.00669342162296594323;
+function outOfChina(lng, lat) {
+  return lng < 72.004 || lng > 137.8347 || lat < 0.8293 || lat > 55.8271;
+}
+function tLat(x, y) {
+  let r = -100 + 2*x + 3*y + 0.2*y*y + 0.1*x*y + 0.2*Math.sqrt(Math.abs(x));
+  r += (20*Math.sin(6*x*PI) + 20*Math.sin(2*x*PI)) * 2/3;
+  r += (20*Math.sin(y*PI) + 40*Math.sin(y/3*PI)) * 2/3;
+  r += (160*Math.sin(y/12*PI) + 320*Math.sin(y*PI/30)) * 2/3;
+  return r;
+}
+function tLng(x, y) {
+  let r = 300 + x + 2*y + 0.1*x*x + 0.1*x*y + 0.1*Math.sqrt(Math.abs(x));
+  r += (20*Math.sin(6*x*PI) + 20*Math.sin(2*x*PI)) * 2/3;
+  r += (20*Math.sin(x*PI) + 40*Math.sin(x/3*PI)) * 2/3;
+  r += (150*Math.sin(x/12*PI) + 300*Math.sin(x/30*PI)) * 2/3;
+  return r;
+}
+function gcj(lng, lat) {
+  if (outOfChina(lng, lat)) return [lng, lat];
+  let dLat = tLat(lng - 105, lat - 35), dLng = tLng(lng - 105, lat - 35);
+  const rad = lat / 180 * PI;
+  let m = Math.sin(rad); m = 1 - GCJ_EE * m * m;
+  const sm = Math.sqrt(m);
+  dLat = (dLat * 180) / ((GCJ_A * (1 - GCJ_EE)) / (m * sm) * PI);
+  dLng = (dLng * 180) / (GCJ_A / sm * Math.cos(rad) * PI);
+  return [lng + dLng, lat + dLat];
+}
+/* ⚠ Leaflet 的坐标顺序是 [lat, lng]，而数据源与 geo.ts 都是 [lng, lat]，
+   在这里统一翻转一次，后面所有 G() 的返回值就能直接喂给 Leaflet。 */
+const G = (lng, lat) => { const g = gcj(lng, lat); return [g[1], g[0]]; };
+
+/* ═══════════ 设备坐标算法（复刻 geo.ts resolveDeviceCoordinate）═══════════
+   数据库 pipe_device 不存经纬度，网站按「分区中心 + 分区内固定管点偏移」生成确定性坐标。
+   这里逐字复刻，保证手机端/网站/3D 大屏落点一致。 */
+const DEMO_CENTER = [121.5504, 29.8746];
+const DEG_PER_M_LNG = 1 / 96624;
+const DEG_PER_M_LAT = 1 / 110850;
+const ZONE_OFFSET_M = { 1: [700, 0], 2: [-700, 0], 3: [0, -700] };
+const NODE_OFFSET_M = { IN: [0, 0], TA: [180, 120], TB: [180, -120], PA: [-180, 0], PB: [340, 200], NO: [340, -200] };
+function hash01(input) {
+  let h = 0;
+  for (let i = 0; i < input.length; i++) { h = (h << 5) - h + input.charCodeAt(i); h |= 0; }
+  return Math.abs(h % 10000) / 10000;
+}
+function nodeOffset(id) {
+  const dash = id.lastIndexOf('-');
+  const suf = (dash >= 0 ? id.slice(dash + 1) : id).trim().toUpperCase();
+  const k = NODE_OFFSET_M[suf];
+  if (k) return k;
+  const a = hash01(id) * 2 * Math.PI;
+  const r = 120 + hash01(id.split('').reverse().join('')) * 80;
+  return [Math.cos(a) * r, Math.sin(a) * r];
+}
+function applyOffset(zoneId, ox, oy) {
+  const z = ZONE_OFFSET_M[zoneId] ?? [Math.cos((zoneId % 8) * (Math.PI / 4)) * 700, Math.sin((zoneId % 8) * (Math.PI / 4)) * 700];
+  const eM = z[0] + ox, nM = z[1] + oy;
+  return [DEMO_CENTER[0] + eM * DEG_PER_M_LNG, DEMO_CENTER[1] + nM * DEG_PER_M_LAT];
+}
+function resolveDeviceCoordinate(zoneId, id) {
+  const o = nodeOffset(id);
+  return applyOffset(zoneId, o[0], o[1]);
+}
+
+/* ═══════════ 设备落点 / 节点吸附（逐点对齐 web 端 pipeGraph 的烘焙数据）═══════════
+ *
+ * 网站的设备与管段坐标**不是**接口给的，而是由两条链路合成（utils/pipeGraph.ts）：
+ *   1. `public/models/3dtiles/device_nodes.json`   deviceId → 历史管网节点 id
+ *   2. `public/models/3dtiles/pipes_web.json`      节点 id  → 北京经纬度（原始 DXF 烘焙）
+ *   3. `geo.transformOldPipeCoord()`               北京 → 宁波
+ *      锚点 OLD_PIPE_ANCHOR=[116.397428, 39.90923]，×PIPE_NET_SCALE(3.2)，落 DEMO_CENTER=[121.5504, 29.8746]
+ *   管段两端也走同一份坐标（`resolveSegmentEnds` → `deviceNodeCoord`），
+ *   所以设备点必然长在管道端点上，**两端都不做任何吸附**。
+ *
+ * 下面 33 个坐标就是把上述三步离线算好的结果，与网站**逐点一致**（实测误差 0 m）。
+ * 生成脚本见项目 `tools/bake-device-nodes.mjs` 的选点规则；改规则后需重新生成。
+ *
+ * ⚠️ 两个曾经的坑，都已确认：
+ *   · 旧 nearestPipe（投影到 503 段历史底网）是错的 —— web 前端没有这套算法，
+ *     它会把坐标拉偏最多 459 m；已删除。
+ *   · **不能**用接口 `pipeSegments` 的 `fromLng/fromLat` 定位设备与管段端点：
+ *     那是 DB 里另一张「业务拓扑」的规整坐标（700/380/340 m 正交偏移），
+ *     与这张历史管网实测最多差 **747.6 m**，正是"app 与网站不一样"的根源。
+ *     （接口坐标现在只作为历史管网数据缺失时的兜底。）
+ */
+const COS_LAT = Math.cos(CENTER[1] * PI / 180);
+
+/**
+ * 33 台设备在历史管网上的落点（与网站 pipeGraph.deviceNodeCoord 同值）。
+ * 前 18 台是管网节点（IN/TA/TB/PA/PB/NO）；后 15 台是仪表：
+ * N1/N2 声学相关仪对、PC/PD/PE 追加压力计。与 web 的 device_nodes.json 同源，
+ * 由 tools/bake-device-nodes.mjs 选点后按 geo.transformOldPipeCoord 换算而来。
+ * 同步脚本：scripts/sync_app_device_nodes.py
+ */
+const BAKED_DEVICES = {
+  'DC01-IN': [121.557534352, 29.875024],
+  'DC01-TA': [121.554780594, 29.87611552],
+  'DC01-TB': [121.556058963, 29.87448576],
+  'DC01-PA': [121.558323567, 29.87399744],
+  'DC01-PB': [121.555454313, 29.87586528],
+  'DC01-NO': [121.556136242, 29.87556416],
+  'XC02-IN': [121.54290048, 29.87497824],
+  'XC02-TA': [121.540197109, 29.87480384],
+  'XC02-TB': [121.545587716, 29.87469472],
+  'XC02-PA': [121.54313147, 29.8771152],
+  'XC02-PB': [121.541119369, 29.87497824],
+  'XC02-NO': [121.544900692, 29.874976],
+  'NC03-IN': [121.550413305, 29.87224288],
+  'NC03-TA': [121.547279092, 29.8724464],
+  'NC03-TB': [121.549751474, 29.87350144],
+  'NC03-PA': [121.549010665, 29.87194784],
+  'NC03-PB': [121.547686155, 29.87194784],
+  'NC03-NO': [121.549751474, 29.8724464],
+  'DC01-N1': [121.556879599, 29.87531904],
+  'DC01-N2': [121.555616516, 29.87580416],
+  'DC01-PC': [121.556023295, 29.8756464],
+  'DC01-PD': [121.556216636, 29.87557664],
+  'DC01-PE': [121.554881369, 29.87608128],
+  'NC03-N1': [121.549012647, 29.8724464],
+  'NC03-N2': [121.547686155, 29.8724464],
+  'NC03-PC': [121.547675964, 29.87226976],
+  'NC03-PD': [121.550099657, 29.8724464],
+  'NC03-PE': [121.549010665, 29.87236768],
+  'XC02-N1': [121.541448869, 29.87497824],
+  'XC02-N2': [121.540845635, 29.8747984],
+  'XC02-PC': [121.540845635, 29.87497824],
+  'XC02-PD': [121.54417064, 29.874976],
+  'XC02-PE': [121.543431247, 29.87497824],
+};
+
+/** nodeId(设备号) → [lng, lat]，优先烘焙值，接口值仅兜底 */
+let NODE_ANCHOR = Object.assign({}, BAKED_DEVICES);
+
+/**
+ * 全部管网节点坐标 —— 直接取内嵌历史管网 `PIPES` 的**唯一顶点**。
+ * 实测唯一顶点数 = 504，与 `pipes_web.json` 的 nodes 数完全一致，
+ * 即与网站 pipeGraph 的节点集合相同，所以 nearestNode 的结果也对齐。
+ */
+const NODE_LIST = (function buildNodeList() {
+  const seen = Object.create(null), list = [];
+  for (const s of PIPES) {
+    for (const c of [[s[0], s[1]], [s[2], s[3]]]) {
+      const k = c[0].toFixed(7) + ',' + c[1].toFixed(7);
+      if (!seen[k]) { seen[k] = 1; list.push(c); }
+    }
+  }
+  return list;
+})();
+
+/** 接口管段数据只用来补烘焙表里没有的节点（正常不会用到） */
+function buildNodeAnchor(segs) {
+  for (const s of (segs || [])) {
+    if (s.fromNode && s.from && s.from[0] != null && !NODE_ANCHOR[s.fromNode]) NODE_ANCHOR[s.fromNode] = s.from;
+    if (s.toNode && s.to && s.to[0] != null && !NODE_ANCHOR[s.toNode]) NODE_ANCHOR[s.toNode] = s.to;
+  }
+}
+
+/** 最近的管网节点（对齐 web pipeGraph 的 nearestNode：只在节点之间比距离，不投影到线段上） */
+function nearestNode(lng, lat) {
+  let best = null, bestD = Infinity;
+  for (const c of NODE_LIST) {
+    const dx = (c[0] - lng) * COS_LAT, dy = c[1] - lat;
+    const d = dx * dx + dy * dy;
+    if (d < bestD) { bestD = d; best = c; }
+  }
+  return best;
+}
+
+/**
+ * 设备落点（对齐 web pipeGraph.resolveDevicePlacement）。
+ * 优先取设备自己的节点坐标；映射缺失或图未就绪时才退回旧逻辑坐标 + 最近节点兜底。
+ */
+function devicePlacement(zoneId, deviceId) {
+  const on = NODE_ANCHOR[deviceId];
+  if (on) return on;
+  const logical = resolveDeviceCoordinate(zoneId, deviceId);
+  return nearestNode(logical[0], logical[1]) || logical;
+}
+
+/** 任意坐标的落点：能吸到节点就吸，吸不到用原值（对齐 web 的 nearestNode ?? 原值） */
+function snapToNode(lng, lat) {
+  return nearestNode(lng, lat) || [lng, lat];
+}
+
+/* ═══════════ 历史管网图 + 树上路径（对齐 web utils/pipeGraph.ts） ═══════════
+ *
+ * `PIPES`（503 段）构成的管网是一棵**连通树**（504 节点 / 503 边 / 无环）。
+ * 已实测：它与 web 的 `pipes_web.json` 图**边集完全相同 —— 503/503，零差异**。
+ *
+ * 树的性质带来一个关键简化：任意两个节点之间的路径**唯一**，
+ * 不需要寻路算法，LCA（最近公共祖先）上下行即可求出节点序列。
+ *
+ * web 的 buildPipeLayer 就是这么画业务管段的：
+ *     const route = deviceRoute(seg.fromNode, seg.toNode)     // 沿真实管道走线
+ *     const line  = route.length >= 2 ? route : [两端直线兜底]
+ * 也就是说 —— **管段不是把两台设备直连，而是沿着历史管网的真实路径画折线**。
+ * 下面做等价实现（同根选取策略、同 up/down 拼接顺序，保证折线逐点一致）。
+ */
+const PIPE_GRAPH = (function buildPipeGraph() {
+  const keyOf = (lng, lat) => lng.toFixed(7) + ',' + lat.toFixed(7);
+  const index = Object.create(null);
+  const coord = [];
+  const idOf = (lng, lat) => {
+    const k = keyOf(lng, lat);
+    let i = index[k];
+    if (i === undefined) { i = coord.length; index[k] = i; coord.push([lng, lat]); }
+    return i;
+  };
+  const adj = [];
+  const seen = Object.create(null);
+  let edgeCount = 0;
+  for (const s of PIPES) {
+    const a = idOf(s[0], s[1]), b = idOf(s[2], s[3]);
+    if (a === b) continue;
+    const ek = a < b ? a + '|' + b : b + '|' + a;
+    if (seen[ek]) continue;
+    seen[ek] = 1; edgeCount++;
+    (adj[a] || (adj[a] = [])).push(b);
+    (adj[b] || (adj[b] = [])).push(a);
+  }
+  // 以度数最大的节点为根：分支点做根，父子关系更接近管网的实际走向（与 web 一致）
+  let root = 0, bestDeg = -1;
+  for (let i = 0; i < coord.length; i++) {
+    const d = (adj[i] || []).length;
+    if (d > bestDeg) { bestDeg = d; root = i; }
+  }
+  const parent = new Array(coord.length).fill(-1);
+  const depth = new Array(coord.length).fill(0);
+  parent[root] = root;
+  const queue = [root];
+  for (let h = 0; h < queue.length; h++) {
+    const cur = queue[h];
+    for (const nb of (adj[cur] || [])) {
+      if (parent[nb] !== -1) continue;
+      parent[nb] = cur; depth[nb] = depth[cur] + 1; queue.push(nb);
+    }
+  }
+  return { index, coord, adj, parent, depth, root, nodeCount: coord.length, edgeCount };
+})();
+
+/** 坐标 → 节点下标（与 NODE_LIST 同一套键：定长 7 位小数） */
+function nodeIndexOf(lng, lat) {
+  const i = PIPE_GRAPH.index[lng.toFixed(7) + ',' + lat.toFixed(7)];
+  return i === undefined ? -1 : i;
+}
+
+/** 树上唯一路径的**节点下标**序列（含两端），对齐 web pathNodeIds */
+function pathNodeIndexes(a, b) {
+  const g = PIPE_GRAPH, n = g.nodeCount;
+  if (a < 0 || b < 0 || a >= n || b >= n) return [];
+  const up = [], down = [];
+  let x = a, y = b, guard = 0;
+  while (g.depth[x] > g.depth[y]) { up.push(x); x = g.parent[x]; }
+  while (g.depth[y] > g.depth[x]) { down.push(y); y = g.parent[y]; }
+  while (x !== y) {
+    if (++guard > n + 2) return [];                 // 防御：数据异常时不至于死循环
+    up.push(x);
+    const nx = g.parent[x], ny = g.parent[y];
+    if (nx < 0 || ny < 0 || (nx === x && ny === y)) return [];
+    x = nx; y = ny;
+    down.push(y);
+  }
+  up.push(x);
+  return up.concat(down.reverse());
+}
+
+/** 树上唯一路径的经纬度折线（含两端）；路径不足两点返回空数组 */
+function pathCoords(a, b) {
+  const ids = pathNodeIndexes(a, b);
+  if (ids.length < 2) return [];
+  return ids.map(i => PIPE_GRAPH.coord[i]);
+}
+
+/** 设备号 → 管网节点下标（烘焙值优先；查不到退回最近节点） */
+function deviceNodeIndex(deviceId) {
+  const c = BAKED_DEVICES[deviceId] || NODE_ANCHOR[deviceId];
+  if (!c) return -1;
+  let i = nodeIndexOf(c[0], c[1]);
+  if (i < 0) { const nb = nearestNode(c[0], c[1]); if (nb) i = nodeIndexOf(nb[0], nb[1]); }
+  return i;
+}
+
+/**
+ * 两台设备之间、沿历史管网的走线 —— 对齐 web pipeGraph.deviceRoute。
+ * 设备没有映射、或两者在树上不连通时返回空数组，调用方退回「两端直线」。
+ */
+function deviceRoute(fromNode, toNode) {
+  const a = deviceNodeIndex(fromNode), b = deviceNodeIndex(toNode);
+  if (a < 0 || b < 0) return [];
+  return pathCoords(a, b);
+}
+
+/**
+ * 漏点落点（对齐 web OlMapView.leakCoord）。
+ *
+ * 演示数据里每个漏点只关联**一台**噪声仪（leakId 形如 `LEAK-1-DC01-NO`，
+ * pipeSegment 形如 "DC01-NO 邻近管段"）—— 这种情况 web 直接返回该设备的烘焙落点
+ * （`anchored.length === 1 → return anchored[0].now`），不做插值。
+ * 提取不到设备号时才退回原坐标并吸附最近节点。
+ */
+const DEVICE_ID_RE = /[A-Z]{2}\d{2}-[A-Z]{2}/g;
+function leakPlacement(lk) {
+  const s = String(lk.leakId || '') + ' ' + String(lk.pipeSegment || '');
+  const ids = s.match(DEVICE_ID_RE) || [];
+  for (let i = 0; i < ids.length; i++) {
+    if (BAKED_DEVICES[ids[i]]) return BAKED_DEVICES[ids[i]];
+  }
+  return snapToNode(lk.lng, lk.lat);
+}
+
+/* ═══════════ 视觉规格（对齐 OlMapView.vue） ═══════════ */
+function pressureColor(p) {
+  const t = Math.min(1, Math.max(0, (p ?? 0) / 1.6));
+  if (t < 0.33) return '#313695';
+  if (t < 0.66) return '#fdae61';
+  return '#d73027';
+}
+function flowWidth(f) { return Math.min(8, Math.max(2, 2 + (f ?? 0) / 50)); }
+const DEV_COLOR = { 1: '#185fa5', 2: '#722ed1', 3: '#d97706', 4: '#16a34a' };
+const DEV_NAME  = { 1: '压力计', 2: '噪声仪', 3: '阀门', 4: '流量计' };
+
+/* ═══════════ 状态 ═══════════ */
+const layers = { pressure: true, flow: true, heat: true, leak: true, emergency: true };
+const devFilter = { 1: true, 2: true, 3: true, 4: true };
+let baseMode = 'vec';
+const maps = [];
+const groups = [];   // 每张地图的图层组
+
+/* ═══════════ 会随数据增删的图层（抽成函数，便于实时刷新时就地重建） ═══════════
+   这两层的内容会变（新增/消失的漏点、变化的产销差），所以单独抽出来；
+   刷新时只重建这两层，而不是重建整张地图 —— 重建会丢视野、丢图层开关，
+   还会撞上 Leaflet 的 "Map container is already initialized"。 */
+
+/** 产销差超标阈值（%），与 web 的 balanceRateThreshold 默认值一致 */
+const HEAT_THRESHOLD = 10;
+/** 热度斑块半径 = 分区地理半径 × 该系数（对齐 web HEAT_RADIUS_RATIO） */
+const HEAT_RADIUS_RATIO = 0.7;
+/** 同心圆配色，取自 web 的 LEAK_HEAT_GRADIENT（外冷内暖，由外到内） */
+const HEAT_RINGS = [
+  { f: 1.00, rgb: '0,191,255' },
+  { f: 0.82, rgb: '0,255,128' },
+  { f: 0.64, rgb: '255,255,0' },
+  { f: 0.46, rgb: '255,69,0' },
+  { f: 0.30, rgb: '255,0,0' },
+  { f: 0.16, rgb: '255,0,0' },
+];
+
+/** 该分区所有业务管段**走线上**的点（与图上管线完全同一套几何） */
+function zoneRoutePoints(zoneId) {
+  const pts = [];
+  SEGS.filter(s => s.zoneId === zoneId).forEach(s => {
+    const route = deviceRoute(s.fromNode, s.toNode);
+    if (route.length >= 2) {
+      route.forEach(c => pts.push(c));
+      return;
+    }
+    if (s.from) pts.push(s.from);
+    if (s.to) pts.push(s.to);
+  });
+  return pts;
+}
+
+/**
+ * 分区地理半径（米）：分区管网点到其质心的最大距离（下限 150 m）。
+ * 与 web `zoneExtentRadiusM` 同算法，保证"热度覆盖多大范围"两端读起来一致。
+ */
+function zoneExtentRadiusM(zoneId) {
+  const pts = zoneRoutePoints(zoneId);
+  if (!pts.length) return 150;
+  const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length;
+  const cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+  const mPerLng = 111320 * Math.cos(cy * Math.PI / 180);
+  let maxD = 0;
+  for (const p of pts) maxD = Math.max(maxD, Math.hypot((p[0] - cx) * mPerLng, (p[1] - cy) * 110850));
+  return Math.max(150, maxD);
+}
+
+/** 分区中心（质心吸到最近管网节点）——找不到进水表时的兜底，对齐 web snapToNode(...resolveZoneCenter) */
+function zoneCenterNode(zoneId) {
+  const pts = zoneRoutePoints(zoneId);
+  if (!pts.length) return snapToNode(CENTER[0], CENTER[1]);
+  const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length;
+  const cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+  return snapToNode(cx, cy);
+}
+
+/**
+ * 产销差 → 热度权重（对齐 web `resolveHeatWeights`）。
+ *
+ * 低于健康线（阈值的 60%）权重为 **0** —— 该分区完全不出热度。
+ * 这一点很关键：早先用的是"分区之间取相对大小"，最健康的分区也会被画上 0.08 的底色，
+ * 结果整张图一片粉，看不出"哪个分区有问题"。
+ */
+function heatWeight(rate) {
+  if (rate == null || Number.isNaN(rate)) return 0;
+  const healthy = HEAT_THRESHOLD * 0.6;
+  if (rate > HEAT_THRESHOLD) {
+    return Math.min(1, 0.7 + ((rate - HEAT_THRESHOLD) / HEAT_THRESHOLD) * 0.3);
+  }
+  if (rate > healthy) {
+    return 0.25 + ((rate - healthy) / (HEAT_THRESHOLD - healthy)) * 0.45;
+  }
+  return 0;
+}
+
+/**
+ * 产销差热力图：**每个分区一个热源**，落在该分区**进水表**所在的管网节点
+ * （分区在管网上的入口），半径 = 分区地理半径 × 0.7 —— 与 web 的 OL Heatmap 同口径。
+ *
+ * Leaflet 没有原生热力图，用同心圆叠加近似 web 的径向渐变：
+ * 外圈冷色、内圈暖色、逐层累积，中心自然最"热"。
+ */
+function renderHeat(g) {
+  g.heat.clearLayers();
+  BAL.forEach(b => {
+    const w = heatWeight(b.balanceRate);
+    if (w <= 0) return;   // 不超标就不出热度（对齐 web：权重 0 的分区不建层）
+    const inlet = DEVS.find(d => d.zoneId === b.zoneId && /-IN$/.test(d.deviceId));
+    const c = inlet
+      ? devicePlacement(inlet.zoneId, inlet.deviceId)
+      : zoneCenterNode(b.zoneId);
+    const p = G(c[0], c[1]);
+    const R = zoneExtentRadiusM(b.zoneId) * HEAT_RADIUS_RATIO;
+    HEAT_RINGS.forEach((ring, i) => {
+      L.circle(p, {
+        pane: 'heatP', radius: R * ring.f, stroke: false, interactive: false,
+        fillColor: 'rgb(' + ring.rgb + ')',
+        fillOpacity: (0.10 + i * 0.035) * (0.55 + w * 0.65),
+      }).addTo(g.heat);
+    });
+  });
+}
+
+/**
+ * 漏点（声学 / AI 定位）误差圈 + 落点。
+ *
+ * ⚠️ `radius` 必须用**真实米数** `errorRadiusM`：Leaflet 的 `L.circle` 半径单位是**米**，
+ *    早先写成 `errorRadiusM * 16`（把它当像素用了）—— 误差半径 25 m 会被画成 400 m 的大圈，
+ *    整张图挂两三个大红圈。web 端用的是真实米数（`errorCirclePolygon(lng, lat, errorRadiusM)`），
+ *    两端必须一致。误差半径为 0/缺失时**不画圈**，只留落点。
+ */
+function renderLeaks(map, g) {
+  g.leak.clearLayers();
+  map.__leaks = LEAKS.map(lk => {
+    // 落点与该漏点关联的噪声仪一致（对齐 web leakCoord：单设备时直接取该设备的烘焙节点）
+    const c = leakPlacement(lk);
+    const p = G(c[0], c[1]);
+    const rM = Number(lk.errorRadiusM);
+    if (Number.isFinite(rM) && rM > 0) {
+      L.circle(p, {
+        pane: 'leakP', radius: rM,
+        color: '#dc2626', weight: 2, dashArray: '4,4',
+        fillColor: 'rgba(255,77,79,0.15)', fillOpacity: 1, interactive: false,
+      }).addTo(g.leak);
+    }
+    const icon = L.divIcon({ className: '', html: '<div class="pulse"></div>', iconSize: [20, 20], iconAnchor: [10, 10] });
+    const mk = L.marker(p, { pane: 'leakP', icon });
+    mk.addTo(g.leak);
+    return { lk, marker: mk, p };
+  });
+}
+
+/* ═══════════ 地图构建 ═══════════ */
+const AMAP_VEC = 'https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}';
+const AMAP_IMG = 'https://webst0{s}.is.autonavi.com/appmaptile?style=6&x={x}&y={y}&z={z}';
+let tileErrShown = false;
+
+function tileOpts() {
+  return { subdomains: '1234', maxZoom: 18, minZoom: 10, detectRetina: false };
+}
+
+function buildMap(elId, isSheet) {
+  const map = L.map(elId, {
+    zoomControl: false, attributionControl: false,
+    maxZoom: 18, minZoom: 10, zoomSnap: 1,
+  });
+  const c = G(CENTER[0], CENTER[1]);
+  map.setView(c, 15);
+
+  const vec = L.tileLayer(AMAP_VEC, tileOpts());
+  const img = L.tileLayer(AMAP_IMG, tileOpts());
+  vec.addTo(map);
+  vec.on('tileerror', () => {
+    if (!tileErrShown) {
+      tileErrShown = true;
+      document.querySelectorAll('#mapErr').forEach(e => e.style.display = 'flex');
+      setTimeout(() => document.querySelectorAll('#mapErr').forEach(e => e.style.display = 'none'), 6000);
+    }
+  });
+  map.__vec = vec; map.__img = img;
+
+  // ── 图层组（zIndex 用 pane 控制）──
+  map.createPane('baseP');  map.getPane('baseP').style.zIndex = 250;   // 历史管网底网
+  map.createPane('heatP');  map.getPane('heatP').style.zIndex = 300;   // 漏损热力
+  map.createPane('pipeP');  map.getPane('pipeP').style.zIndex = 350;   // 业务管线
+  map.createPane('devP');   map.getPane('devP').style.zIndex = 400;    // 设备
+  map.createPane('leakP');  map.getPane('leakP').style.zIndex = 420;   // 漏点
+
+  // ── 设备气泡跟随地图 ──
+  // 平移/缩放后重算屏幕位置（move 在动画每一帧都会触发，所以气泡能贴着地图走）；
+  // zoom 动画期间先把气泡淡出，否则它会瞬间跳到终点、和正在缩放的瓦片错位。
+  map.on('move zoom viewreset resize', placePop);
+  map.on('zoomstart', () => { if (popLayer && popState) popLayer.classList.add('zooming'); });
+  map.on('zoomend', () => { if (popLayer) popLayer.classList.remove('zooming'); placePop(); });
+  // 点空白/管线处收起气泡 —— 原本由 Leaflet 的 closePopupOnClick 兜底，改自绘后要自己接
+  map.on('click', closeDevPop);
+
+  const g = {
+    base: L.layerGroup().addTo(map),
+    heat: L.layerGroup([], { pane: 'heatP' }).addTo(map),
+    pipe: L.layerGroup([], { pane: 'pipeP' }).addTo(map),
+    dev:  L.layerGroup([], { pane: 'devP' }).addTo(map),
+    leak: L.layerGroup([], { pane: 'leakP' }).addTo(map),
+  };
+  if (isSheet) g.leak.addTo(map);
+
+  // ── 503 段历史管网底网：合并成一条 MultiPolyline，一次提交 ──
+  // 样式对齐 web 的 loadBaseNet：rgba(100,116,139,0.32) / width 1，压在业务管线之下。
+  const baseLines = [];
+  for (const s of PIPES) {
+    baseLines.push([G(s[0], s[1]), G(s[2], s[3])]);
+  }
+  L.polyline(baseLines, {
+    pane: 'baseP', color: 'rgba(100,116,139,0.32)', weight: 1, opacity: 1, interactive: false,
+  }).addTo(g.base);
+
+  // ── 15 条业务管段 —— **沿历史管网走线**（对齐 web buildPipeLayer → deviceRoute）──
+  // 两端设备都挂在管网节点上，树上路径唯一，折线画出来就是真实管道的形状，
+  // 而不是横穿管网的两点直线。拿不到映射时才退回「两端节点直线」。
+  map.__segs = SEGS.map(seg => {
+    const route = deviceRoute(seg.fromNode, seg.toNode);
+    let pts;
+    if (route.length >= 2) {
+      pts = route.map(c => G(c[0], c[1]));
+    } else {
+      const f = NODE_ANCHOR[seg.fromNode] || snapToNode(seg.from[0], seg.from[1]);
+      const t = NODE_ANCHOR[seg.toNode] || snapToNode(seg.to[0], seg.to[1]);
+      pts = [G(f[0], f[1]), G(t[0], t[1])];
+    }
+    const line = L.polyline(pts, {
+      pane: 'pipeP', color: '#69b1ff', weight: 3,
+      lineCap: 'round', lineJoin: 'round', opacity: 0.95,
+    });
+    line.addTo(g.pipe);
+    return { seg, line };
+  });
+
+  // ── 漏损热力图（同心圆叠加模拟，权重=产销差率）→ renderHeat() ──
+  renderHeat(g);
+
+  // ── 33 台设备 ──
+  // d.lng/d.lat 已是 devicePlacement 算出的**节点坐标**，直接用，不再吸附。
+  map.__devs = DEVS.map(d => {
+    const p = G(d.lng, d.lat);
+    const r = d.deviceType === 2 ? 6.5 : 7;
+    const m = L.circleMarker(p, {
+      pane: 'devP', radius: r,
+      fillColor: DEV_COLOR[d.deviceType] || '#64748b',
+      fillOpacity: 1,
+      color: pressureColor(d.avgPress), weight: 2.6,
+      bubblingMouseEvents: false,   // 点设备不该被当成「点了空白地图」，否则气泡刚开就被收起
+    });
+    m.addTo(g.dev);
+    m.__d = d;
+    m.on('click', () => showDev(d, p));
+    return { d, marker: m, p };
+  });
+
+  // ── 3 处漏点 → renderLeaks() ──
+  renderLeaks(map, g);
+
+  map.__groups = g;
+  return map;
+}
+
+/* ═══════════ 重绘（图层开关 / 设备过滤） ═══════════ */
+function refresh() {
+  maps.forEach(map => {
+    const g = map.__groups;
+
+    // 业务管线：压力着色 / 流量线宽
+    map.__segs.forEach(({ seg, line }) => {
+      line.setStyle({
+        color: layers.pressure ? pressureColor(seg.avgPress) : '#69b1ff',
+        weight: layers.flow ? flowWidth(seg.avgFlow) : 3,
+      });
+    });
+
+    // 设备：类型过滤 + 压力描边
+    map.__devs.forEach(({ d, marker }) => {
+      const on = devFilter[d.deviceType];
+      if (on && !g.dev.hasLayer(marker)) marker.addTo(g.dev);
+      if (!on && g.dev.hasLayer(marker)) g.dev.removeLayer(marker);
+      marker.setStyle({ color: layers.pressure ? pressureColor(d.avgPress) : '#fff' });
+    });
+
+    // 图层组显隐
+    const set = (grp, on) => {
+      if (on && !map.hasLayer(grp)) grp.addTo(map);
+      if (!on && map.hasLayer(grp)) map.removeLayer(grp);
+    };
+    set(g.heat, layers.heat);
+    set(g.leak, layers.leak);
+  });
+}
+
+/* ═══════════ 设备气泡（顶层浮层引擎） ═══════════
+   历史实现用 L.popup，气泡 DOM 落在 .leaflet-map-pane 内部 —— 那一层带 z-index:400 且被
+   leaflet 自己写入 translate3d，是个闭合的层叠上下文，气泡永远出不来，右侧悬浮按钮组
+   （z-index:900）必然压在上面。现在改为：气泡挂在 .mapwrap 直属的 .devpop-layer 上
+   （z-index:1400），位置用 latLngToContainerPoint 自己算，随地图平移/缩放实时跟随。 */
+const POP_SAFE = { left: 8, right: 60 };  // 右侧 60px 让开悬浮按钮列，气泡永不压到按钮
+const POP_GAP  = 11;                      // 气泡尖端到设备点的间距
+const TAIL_HTML = '<i class="dp-tail"></i>';
+let popLayer = null, popCard = null, popTail = null;
+let popState = null;                      // { map, latlng, devId }：当前展示的是哪台设备
+
+/** 气泡正文（不含外层卡片与三角）。实时刷新时就地替换它，不动卡片本身，避免闪一下 */
+function devPopBody(d) {
+  const src = d.dataSource === 2 ? 'Modbus' : d.dataSource === 1 ? 'MQTT' : '未知';
+  const flow = d.avgFlow == null ? '—' : d.avgFlow.toFixed(1);
+  const press = d.avgPress == null ? '—' : d.avgPress.toFixed(3);
+  // 采集时间直接写进气泡 —— 这是"这份读数有多新"的唯一可信判据，不让用户去猜
+  const ct = collectTime ? collectTime.replace('T', ' ').slice(5, 16) : '';
+  const extra = d.deviceType === 2 && d.noiseDb != null
+    ? `<div class="dp-c"><div class="dp-k">噪声</div><div class="dp-v">${d.noiseDb.toFixed(1)}<small> dB</small></div></div>` : '';
+  return `
+      <div class="dp-h">
+        <i style="background:${DEV_COLOR[d.deviceType]}"></i>
+        <b>${d.deviceName}</b>
+        <span>${DEV_NAME[d.deviceType]}</span>
+      </div>
+      <div class="dp-g">
+        <div class="dp-c"><div class="dp-k">流量</div><div class="dp-v">${flow}<small> m³/h</small></div></div>
+        <div class="dp-c"><div class="dp-k">压力</div><div class="dp-v">${press}<small> MPa</small></div></div>
+        ${extra}
+      </div>
+      <div class="dp-f">${d.deviceId} · 数据源 ${src}${ct ? ' · 采集 ' + ct : ''}</div>
+      <div class="dp-meta">
+        <span class="dp-tag">${d.isAbnormal ? (d.abnormalType || '异常') : '运行正常'}</span>
+        <span class="dp-tag">在线</span>
+      </div>`;
+}
+
+const devPopHtml = (d) => `<div class="dev-pop">${devPopBody(d)}${TAIL_HTML}</div>`;
+
+/** 气泡不该盖住的顶部区域：连接条 + 顶部图例卡（各模式位置不同，实时量） */
+function popSafeTop() {
+  if (!popLayer || !popState) return 8;
+  const wrap = (popState.map.getContainer() || document.body).closest('.mapwrap') || document;
+  const base = popLayer.getBoundingClientRect().top;
+  let top = 8;
+  for (const sel of ['.cfgbar', '.topbar']) {
+    const el = wrap.querySelector(sel);
+    if (!el || !el.offsetWidth) continue;              // 隐藏的（embed 模式）跳过
+    top = Math.max(top, el.getBoundingClientRect().bottom - base + 8);
+  }
+  return top;
+}
+
+/** 摆放气泡：横向夹进安全区，上方放不下就翻到设备点下方；三角始终指向设备点 */
+function placePop() {
+  if (!popCard || !popState || !popCard.isConnected) return;
+  const map = popState.map;
+  const wRect = popLayer.getBoundingClientRect();
+  const cRect = map.getContainer().getBoundingClientRect();
+  const pt = map.latLngToContainerPoint(popState.latlng);
+  const px = pt.x + cRect.left - wRect.left;
+  const py = pt.y + cRect.top  - wRect.top;
+
+  const cw = popCard.offsetWidth, ch = popCard.offsetHeight;
+  const W = wRect.width, H = wRect.height;
+
+  // 横向：气泡中心夹在安全区内 —— 右侧那列缩放/图层按钮永远压不到读数
+  const minCx = POP_SAFE.left + cw / 2;
+  const maxCx = Math.max(minCx, W - POP_SAFE.right - cw / 2);
+  const cx = Math.min(Math.max(px, minCx), maxCx);
+
+  // 纵向：优先摆在设备点上方；上方放不下、下方放得下时翻到下方
+  const safeTop = popSafeTop();
+  const above = (py - POP_GAP - ch) >= safeTop || (py + POP_GAP + ch) > H - 8;
+
+  popCard.style.left = cx + 'px';
+  popCard.style.top  = (above ? py - POP_GAP : py + POP_GAP) + 'px';
+  popCard.classList.toggle('below', !above);
+
+  // 三角跟着设备点滑，但留 16px 不跑出卡片圆角
+  popTail.style.left = Math.min(Math.max(px - (cx - cw / 2), 16), cw - 16) + 'px';
+}
+
+/** 就地刷新已打开的气泡（数据 → DOM 的唯一出口） */
+function updatePopContent(d) {
+  if (!popCard || !popState) return;
+  if (d.lng != null && d.lat != null) popState.latlng = G(d.lng, d.lat);
+  popCard.innerHTML = devPopBody(d) + TAIL_HTML;
+  popTail = popCard.querySelector('.dp-tail');
+  placePop();
+}
+
+function closeDevPop() {
+  if (popLayer) popLayer.innerHTML = '';
+  popCard = popTail = popState = null;
+}
+
+function showDev(d, p) {
+  if (!popLayer) popLayer = document.getElementById('devPopLayer');
+  if (!popLayer) return;
+  popLayer.innerHTML = devPopHtml(d);
+  popCard = popLayer.querySelector('.dev-pop');
+  popTail = popLayer.querySelector('.dp-tail');
+  popState = { map: maps[0], latlng: p, devId: d.deviceId };
+  popCard.classList.add('pop-in');
+  const card = popCard;
+  card.addEventListener('animationend', () => card.classList.remove('pop-in'), { once: true });
+  placePop();
+}
+
+/* ═══════════ 侧栏 UI ═══════════ */
+function renderLeakStrip() {
+  const el = document.getElementById('leakStrip1');
+  el.innerHTML = LEAKS.map((lk, i) => `
+    <div class="ls-card${i === 0 ? ' on' : ''}" data-i="${i}">
+      <b>${lk.zoneName}</b>
+      <s>${lk.pipeSegment}</s>
+      <div class="ls-bar"><i style="width:${(lk.confidence * 100).toFixed(0)}%"></i></div>
+      <div class="ls-conf">置信度 ${(lk.confidence * 100).toFixed(0)}%</div>
+      <div class="ls-conf2">不确定度半径 ${lk.errorRadiusM} m</div>
+    </div>`).join('');
+  document.getElementById('leakTag1').textContent = LEAKS.length + ' 处';
+  document.getElementById('leakCount1').textContent = LEAKS.length;
+  el.querySelectorAll('.ls-card').forEach(c => {
+    c.onclick = () => {
+      el.querySelectorAll('.ls-card').forEach(x => x.classList.remove('on'));
+      c.classList.add('on');
+      const lk = LEAKS[+c.dataset.i];
+      const c2 = leakPlacement(lk);
+      const p = G(c2[0], c2[1]);
+      maps.forEach(m => m.flyTo(p, 17, { duration: 0.8 }));
+    };
+  });
+}
+
+function renderDevChips() {
+  const counts = { 1: 0, 2: 0, 3: 0, 4: 0 };
+  DEVS.forEach(d => counts[d.deviceType] = (counts[d.deviceType] || 0) + 1);
+  const el = document.getElementById('devChips');
+  el.innerHTML = [1, 2, 4].filter(t => counts[t]).map(t => `
+    <div class="chip on" data-t="${t}">
+      <i style="background:${DEV_COLOR[t]}"></i>${DEV_NAME[t]} ${counts[t]}
+    </div>`).join('');
+  el.querySelectorAll('.chip').forEach(c => {
+    c.onclick = () => {
+      const t = +c.dataset.t;
+      devFilter[t] = !devFilter[t];
+      c.classList.toggle('on', devFilter[t]);
+      c.classList.toggle('off', !devFilter[t]);
+      refresh();
+    };
+  });
+}
+
+function renderZones() {
+  const el = document.getElementById('zoneList');
+  const rows = BAL.filter(b => b.period === 'DAY' && b.balanceRate != null);
+  el.innerHTML = rows.map(b => `
+    <div class="zone-row">
+      <b>${b.zoneName}</b>
+      <div class="mini"><i style="width:${Math.min(100, b.balanceRate * 4)}%;background:${b.isOverLimit ? '#dc2626' : '#1E9E6A'}"></i></div>
+      <span class="r num">${b.balanceRate.toFixed(2)}%</span>
+      ${b.isOverLimit ? '<span class="bad">超标</span>' : ''}
+    </div>`).join('');
+}
+
+/* ═══════════ 事件绑定 ═══════════ */
+function bindUI() {
+  // 图层开关
+  document.querySelectorAll('.sw[data-ly]').forEach(sw => {
+    sw.onclick = () => {
+      const k = sw.dataset.ly;
+      layers[k] = !layers[k];
+      sw.classList.toggle('on', layers[k]);
+      refresh();
+    };
+  });
+
+  // 缩放 / 定位 / 底图
+  document.getElementById('zin1').onclick  = () => maps[0].zoomIn(1);
+  document.getElementById('zout1').onclick = () => maps[0].zoomOut(1);
+  document.getElementById('loc1').onclick = () => {
+    const b = L.latLngBounds(PIPES.map(s => [G(s[0], s[1]), G(s[2], s[3])]).flat());
+    maps.forEach(m => m.flyToBounds(b, { padding: [24, 24], duration: 0.8 }));
+  };
+  document.getElementById('base1').onclick = (e) => {
+    baseMode = baseMode === 'vec' ? 'img' : 'vec';
+    maps.forEach(m => {
+      m.removeLayer(m.__vec); m.removeLayer(m.__img);
+      (baseMode === 'vec' ? m.__vec : m.__img).addTo(m);
+      (baseMode === 'vec' ? m.__vec : m.__img).bringToBack();
+    });
+    e.currentTarget.classList.toggle('on', baseMode === 'img');
+  };
+  // 图层抽屉：默认收起，由「图层」按钮手动展开。
+  // 用状态变量而非读内联样式判断，避免初始隐藏时状态反转（原实现读 sheet.style.display）。
+  let sheetOpen = false;
+  const setSheet = (open) => {
+    const sheet = document.getElementById('sheet');
+    if (!sheet) return;
+    sheetOpen = open;
+    // 抽屉是整屏级面板，打开时收掉设备气泡：否则顶层气泡会浮在抽屉上面，主次颠倒
+    if (open) { sheet.style.display = ''; sheet.classList.add('show'); closeDevPop(); }
+    else { sheet.style.display = 'none'; sheet.classList.remove('show'); }
+    const btn = document.getElementById('layer1');
+    if (btn) btn.classList.toggle('on', open);
+    const t2 = document.getElementById('tbSub2');
+    if (t2) t2.textContent = open ? '图层与图例 · 设备过滤' : '已收起 · 点图层按钮展开';
+  };
+  document.getElementById('layer1').onclick = () => setSheet(!sheetOpen);
+  document.getElementById('sheetClose').onclick = () => setSheet(false);
+  setSheet(false);
+}
+
+/* ═══════════ 启动 ═══════════ */
+/* ═══════════ 定位模式（工单「管网定位」二级页传入）═══════════
+   参数：focus=1 & id=设备号 & lng= & lat= & zone=  → 地图居中该设备并高亮；
+        embed=1 → 隐藏本页自带顶栏（宿主已有原生导航栏）。
+   坐标与工单详情同源（都取自 /api/gis/overview 的管段端点），
+   因此不会出现「工单说在 A、地图上找不到」的情况。 */
+const QS = (function () {
+  try { return new URLSearchParams(location.search); } catch (e) { return new URLSearchParams(''); }
+})();
+// App 端 web-view 传参链路上 zone/id 可能被编码 1~2 次（URLSearchParams 理论上解一次，
+// 但实测部分端不解），显示前防御性解码：带 %XX 特征就解，最多两次，失败保底原文。
+function safeDecode(s) {
+  let v = s || '';
+  for (let i = 0; i < 2 && /%[0-9A-Fa-f]{2}/.test(v); i++) {
+    try { v = decodeURIComponent(v); } catch (e) { break; }
+  }
+  return v;
+}
+const FOCUS = {
+  on: QS.get('focus') === '1',
+  id: safeDecode(QS.get('id')),
+  lng: parseFloat(QS.get('lng')),
+  lat: parseFloat(QS.get('lat')),
+  zone: safeDecode(QS.get('zone')),
+};
+if (QS.get('embed') === '1') {
+  document.body.classList.add('embed');
+  // uni-app App 端 web-view 会用网页 title 覆盖原生导航栏标题——
+  // 静态 title 是「管网一张图」（管网 Tab 用），embed 定位模式改为「管网定位」
+  document.title = (FOCUS.on && FOCUS.id ? FOCUS.id + ' · ' : '') + '管网定位';
+}
+
+function applyFocus(map) {
+  // 优先用设备号查烘焙落点。detail.vue 传来的坐标是基于**接口** pipeSegments 反解的，
+  // 与历史管网最多差 747 m；只有烘焙值才和地图上的设备圆点、管段端点完全重合。
+  // 查不到设备号时，退回传入坐标并吸附到最近节点（等价 web 的 snapToNode 兜底）。
+  let src = FOCUS.id ? BAKED_DEVICES[FOCUS.id] : null;
+  if (!src) {
+    if (!isFinite(FOCUS.lng) || !isFinite(FOCUS.lat)) return;
+    src = snapToNode(FOCUS.lng, FOCUS.lat);
+  }
+  const p = G(src[0], src[1]);
+  if (!map.getPane('focusP')) {
+    map.createPane('focusP');
+    map.getPane('focusP').style.zIndex = 700;
+  }
+  let html = '<div class="focus-ring"></div>';
+  if (FOCUS.id) {
+    html += '<div class="focus-tag">' + FOCUS.id + (FOCUS.zone ? ' · ' + FOCUS.zone : '') + '</div>';
+  }
+  L.marker(p, {
+    pane: 'focusP',
+    icon: L.divIcon({ className: '', html: html, iconSize: [26, 26], iconAnchor: [13, 13] }),
+  }).addTo(map);
+  map.setView(p, 17);
+  setTimeout(function () { map.invalidateSize(); }, 140);
+}
+
+function boot() {
+  const m1 = buildMap('map1', false);
+  maps.push(m1);
+  renderLeakStrip();
+  renderDevChips();
+  renderZones();
+  bindUI();
+  refresh();
+
+  // 初始视野：对齐 web 的 fitToPipes —— 按**设备实际落点 ∪ 历史管网底网范围**取景。
+  // 管段现在沿管网走线，必然落在底网范围内，所以底网范围覆盖到即可。
+  const framePts = [];
+  for (const d of DEVS) framePts.push(G(d.lng, d.lat));
+  for (const s of PIPES) framePts.push(G(s[0], s[1]), G(s[2], s[3]));
+  if (framePts.length) {
+    const b = L.latLngBounds(framePts);
+    maps.forEach(m => m.fitBounds(b, { padding: [18, 18], maxZoom: 17 }));
+  }
+
+  // 定位模式：视野改为居中目标设备（覆盖上面的全局视野）
+  if (FOCUS.on) maps.forEach(m => applyFocus(m));
+
+  // 面板收起时让地图重新计算尺寸
+  setTimeout(() => maps.forEach(m => m.invalidateSize()), 240);
+  // 顶部卡片这时才有真实尺寸，警示条要按它重新定位一次
+  setTimeout(placeWarn, 260);
+
+  // 数据实时化：此后每 REFRESH_SEC 秒静默重取一次，原地更新图层与已打开的气泡
+  startLiveRefresh();
+}
+
+/* ═══════════ 实时数据加载（真正接上后端 /api/gis/overview）═══════════
+   流程：登录 admin → 拿 token → GET overview → 映射成 SEGS/DEVS/LEAKS/BAL。
+   失败（网络/CORS/后端未起）自动回退到内置快照 GIS.*，保证演示永远能打开。 */
+function serverUrl() {
+  let u = '';
+  try {
+    const p = new URLSearchParams(location.search).get('base');
+    if (p) u = p.trim().replace(/\/+$/, '');
+  } catch (e) {}
+  if (!u) u = (document.getElementById('cfgUrl').value || '').trim().replace(/\/+$/, '');
+  if (!u) u = location.origin;
+  return u;
+}
+function setStatus(ok, msg) {
+  const dot = document.getElementById('cfgDot');
+  const txt = document.getElementById('cfgTxt');
+  dot.className = 'cfg-dot ' + (ok === null ? '' : ok ? 'ok' : 'err');
+  txt.textContent = msg;
+}
+let collectTime = '';
+let DATA_MODE = 'live';
+
+/**
+ * 由宿主 App 注入的登录令牌（?token=）。
+ *
+ * 历史问题：本页曾经**硬编码 admin 账号密码**自行登录，导致任何角色打开管网页
+ * 都以管理员身份取数（越权），并让后端登录日志凭空多出 admin 记录（审计失真）。
+ * 现在 App 通过 ?token= 把当前用户的令牌传进来，本页**不再持有任何凭据**。
+ */
+const INJECTED_TOKEN = (function () {
+  try {
+    const t = new URLSearchParams(location.search).get('token');
+    return t ? t.trim() : (sessionStorage.getItem('a05_gis_token') || '');
+  } catch (e) { return ''; }
+})();
+// 令牌只读取一次，随后立刻从地址栏抹掉，避免被截图/日志带出
+(function () {
+  if (!INJECTED_TOKEN) return;
+  try {
+    const u = new URL(location.href);
+    u.searchParams.delete('token');
+    history.replaceState({}, '', u.toString());
+  } catch (e) { /* ignore */ }
+})();
+
+/** 手动模式（桌面浏览器直开，无 token）时，从输入框读账号密码——绝不写死任何凭据 */
+async function manualLogin(base) {
+  const u = (document.getElementById('cfgUser').value || '').trim();
+  const p = (document.getElementById('cfgPwd').value || '').trim();
+  if (!u || !p) throw new Error('请填写登录账号与密码');
+  const login = await fetch(base + '/api/auth/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: u, password: p })
+  });
+  if (!login.ok) throw new Error('登录 HTTP ' + login.status);
+  const ld = await login.json();
+  const token = ld && ld.data && ld.data.token && ld.data.token.accessToken;
+  if (!token) throw new Error('响应未返回 token');
+  return token;
+}
+
+/* ═══════════ 实时刷新：每 30 秒静默重取，原地更新（不重建地图） ═══════════
+   为什么能"原地"更新：
+   - 管段几何来自静态历史管网（PIPES/PIPE_GRAPH），**恒定不变** → 只覆盖 avgFlow/avgPress 后重新着色；
+   - 设备落点是烘焙好的固定节点 → 只换读数，marker 不移动；
+   - 只有「漏点 / 产销差」这类会增删的图层才重建（3 个漏点、12 个热力圆，瞬时完成）。
+   失败时保留上一轮数据并如实显示停更时长 —— 不回退快照、不重置视野。
+   （唯一会回退快照的是首屏 loadData 全地址失败，那是"打不开"的兜底。） */
+const REFRESH_SEC = 30;    // 轮询间隔（秒）
+let liveBase = '';         // 实际连上的后端地址（loadData 候选链里生效的那个）
+let refreshTimer = null;
+let lastSyncAt = 0;        // 最后一次成功取数的本机时间
+let authToken = '';        // 会被后端续期换掉，所以不能是 const
+
+/** 统一取数；401 单独抛 AUTH_EXPIRED 让上层停止轮询并提示重新登录 */
+async function fetchOverview(base) {
+  const ov = await fetch(base + '/api/gis/overview', {
+    headers: { Authorization: 'Bearer ' + (authToken || INJECTED_TOKEN) },
+  });
+  // ⚠️ 后端在剩余有效期不足约 30 分钟时会轮换令牌，并通过响应头下发新的。
+  //    本页现在会长时间驻留（每 30 秒取数），必须接住这个头，
+  //    否则页面开着超过约 90 分钟后下一次请求就变成 401。
+  const nt = ov.headers.get('X-New-Access-Token');
+  if (nt) authToken = nt;
+  if (ov.status === 401) throw new Error('AUTH_EXPIRED');
+  if (!ov.ok) throw new Error('overview HTTP ' + ov.status);
+  return (await ov.json()).data;
+}
+
+/** 把一次 overview 响应吃进内存与图层；首屏加载与后续刷新共用这一条路径 */
+function ingestLive(data, base) {
+  if (base) liveBase = base;
+  lastSyncAt = Date.now();
+
+  // 1) 管段读数
+  const segById = {};
+  (data.pipeSegments || []).forEach(s => { segById[s.pipeId] = s; });
+  SEGS = (data.pipeSegments || []).map(s => ({
+    pipeId: s.pipeId, zoneId: s.zoneId, fromNode: s.fromNode, toNode: s.toNode,
+    from: [s.fromLng, s.fromLat], to: [s.toLng, s.toLat], avgFlow: s.avgFlow, avgPress: s.avgPress
+  }));
+  // ⚠️ 必须先建节点索引再算设备落点：设备坐标 = 它所在管网节点的坐标
+  buildNodeAnchor(SEGS);
+
+  // 2) 设备读数
+  const devById = {};
+  (data.deviceReadings || []).forEach(d => { devById[d.deviceId] = d; });
+  DEVS = (data.deviceReadings || []).map(d => {
+    const c = devicePlacement(d.zoneId, d.deviceId);
+    return {
+      // ⚠️ zoneId 必须带上：热力图要靠它找"该分区的进水表"（分区在管网上的入口）。
+      //    早先这份映射漏了 zoneId，导致按分区找设备永远命中不了。
+      deviceId: d.deviceId, zoneId: d.zoneId, deviceName: d.deviceName, deviceType: d.deviceType,
+      avgFlow: d.avgFlow, avgPress: d.avgPress, noiseDb: d.noiseDb,
+      dataSource: d.dataSource, isAbnormal: d.isAbnormal, abnormalType: d.abnormalType,
+      lng: c[0], lat: c[1]
+    };
+  });
+
+  // 3) 漏点 / 产销差：内容真变了才重建图层，避免每轮白重建
+  const nextLeaks = (data.leakPoints || []).map(l => ({
+    leakId: l.leakId, zoneId: l.zoneId, zoneName: l.zoneName, pipeSegment: l.pipeSegment,
+    confidence: l.confidence, errorRadiusM: l.errorRadiusM, lng: l.lng, lat: l.lat
+  }));
+  const nextBal = (data.balanceRecords || []).map(b => ({
+    zoneId: b.zoneId, zoneName: b.zoneName, period: b.period,
+    balanceRate: b.balanceRate, isOverLimit: b.isOverLimit
+  }));
+  const leaksChanged = JSON.stringify(nextLeaks) !== JSON.stringify(LEAKS || []);
+  const balChanged = JSON.stringify(nextBal) !== JSON.stringify(BAL || []);
+  LEAKS = nextLeaks;
+  BAL = nextBal;
+
+  collectTime = (data.deviceReadings && data.deviceReadings[0] && data.deviceReadings[0].collectTime) || '';
+  DATA_MODE = 'live';
+
+  // 4) 图层：首屏时 maps 还是空的（boot 之后才建），此时只需把数据准备好
+  if (maps.length) {
+    maps.forEach(m => {
+      m.__devs.forEach(({ d, marker }) => {
+        const n = devById[d.deviceId];
+        if (!n) return;
+        d.avgFlow = n.avgFlow; d.avgPress = n.avgPress; d.noiseDb = n.noiseDb;
+        d.dataSource = n.dataSource; d.isAbnormal = n.isAbnormal; d.abnormalType = n.abnormalType;
+        if (d.lng != null && d.lat != null) marker.setLatLng(G(d.lng, d.lat));
+      });
+      m.__segs.forEach(({ seg }) => {
+        const n = segById[seg.pipeId];
+        if (!n) return;
+        seg.avgFlow = n.avgFlow; seg.avgPress = n.avgPress;
+      });
+      if (leaksChanged) renderLeaks(m, m.__groups);
+      if (balChanged) renderHeat(m.__groups);
+    });
+    // 打开着的气泡也要跟着刷新，否则用户会以为数据没动
+    if (popState && popState.devId) {
+      const d = DEVS.find(x => x.deviceId === popState.devId);
+      if (d) updatePopContent(d);
+    }
+    if (leaksChanged) renderLeakStrip();
+    if (balChanged) renderZones();
+    refresh();
+  }
+  updateLiveStatus(true);
+}
+
+/* ═══════════ 离线快照 / 数据停更 警示 ═══════════
+   背景：本页取数失败会**静默回退到内置快照**（管网/设备/漏点全有，只是 09-15 的存档），
+   停更时也会继续显示最后一轮成功数据 —— 两者**单看地图无法分辨真假**。
+   所以必须有这条独立横幅，且文案里明写"非实时数据"。 */
+let lastErrMsg = '';
+let staleTimer = null;
+
+/** 把警示条摆到顶部卡片正下方（卡片高度随模式/文案变，写死 top 会压住它） */
+function placeWarn() {
+  const el = document.getElementById('snapWarn');
+  if (!el || !el.classList.contains('on')) return;
+  const wrap = document.querySelector('.mapwrap');
+  if (!wrap) return;
+  const base = wrap.getBoundingClientRect().top;
+  const tb = wrap.querySelector('.topbar');
+  const top = (tb && tb.offsetWidth) ? (tb.getBoundingClientRect().bottom - base + 8) : 10;
+  el.style.top = Math.max(10, Math.round(top)) + 'px';
+}
+
+function showWarn(mode, line1, line2) {
+  const el = document.getElementById('snapWarn');
+  if (!el) return;
+  el.className = 'snapwarn on ' + mode;
+  el.querySelector('.sw-1').textContent = line1;
+  el.querySelector('.sw-2').textContent = line2 || '';
+  placeWarn();
+}
+
+function hideWarn() {
+  const el = document.getElementById('snapWarn');
+  if (el) el.className = 'snapwarn';
+}
+
+/** 「数据已停更 Ns」的 N 必须每秒重算 —— 只在失败那一刻算一次，会永远停在第一次的秒数 */
+function tickStale() {
+  if (DATA_MODE === 'snapshot') return;   // 快照态由 loadData 的横幅负责，别覆盖它
+  const idle = lastSyncAt ? Math.round((Date.now() - lastSyncAt) / 1000) : 0;
+  setStatus(false, '○ 取数失败(' + lastErrMsg + ') · 数据已停更 ' + idle + 's');
+  showWarn('stale',
+    '⚠ 数据已停更 · 以下读数不是当前值',
+    '后端取数失败（' + lastErrMsg + '）· 已停止刷新 ' + idle + ' 秒 · 图上为最后一次成功读到的数据');
+}
+function startStaleTick() {
+  if (staleTimer) return;
+  staleTimer = setInterval(tickStale, 1000);
+}
+function stopStaleTick() {
+  if (staleTimer) { clearInterval(staleTimer); staleTimer = null; }
+}
+window.addEventListener('resize', placeWarn);
+
+/** 状态条：实时 + 主机 + 采集时间 + 刷新节奏 */
+function updateLiveStatus(ok, errMsg) {
+  const host = String(liveBase || serverUrl()).replace(/^https?:\/\//, '');
+  const ct = collectTime ? collectTime.replace('T', ' ').slice(5, 16) : '';
+  if (!ok) {
+    lastErrMsg = errMsg || '未知';
+    tickStale();
+    startStaleTick();
+    return;
+  }
+  stopStaleTick();
+  hideWarn();
+  setStatus(true, '● 实时 · ' + host + (ct ? ' · 采集 ' + ct : '') + ' · 每 ' + REFRESH_SEC + 's 自动刷新');
+}
+
+/** 一轮同步（fromUser=true 表示用户点了「配置」里的重新连接） */
+async function syncOnce(fromUser) {
+  if (!fromUser && document.hidden) return;   // 页面被切走就不打请求
+  if (fromUser) liveBase = serverUrl();
+  const base = liveBase || serverUrl();
+  try {
+    if (!authToken && !INJECTED_TOKEN) authToken = await manualLogin(base);  // 桌面浏览器手动模式
+    ingestLive(await fetchOverview(base), base);
+  } catch (e) {
+    const msg = String((e && e.message) || e);
+    if (msg === 'AUTH_EXPIRED') {
+      stopLiveRefresh();
+      setStatus(false, '○ 登录已失效 · 请返回 App 重新登录');
+      return;
+    }
+    updateLiveStatus(false, msg);
+  }
+}
+
+function startLiveRefresh() {
+  if (refreshTimer) return;
+  // App 内（有注入令牌）无论如何都要轮询：后端短暂不可用也能自动恢复；
+  // 桌面浏览器手动模式则等首次登录成功后再起。
+  if (!INJECTED_TOKEN && DATA_MODE !== 'live') return;
+  if (!lastSyncAt) lastSyncAt = Date.now();
+  refreshTimer = setInterval(() => syncOnce(false), REFRESH_SEC * 1000);
+  // 回到前台立刻补一次，避免看到的还是切走前的旧值
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) syncOnce(false); });
+}
+
+function stopLiveRefresh() {
+  if (refreshTimer) { clearInterval(refreshTimer); refreshTimer = null; }
+}
+
+async function tryConnect(base) {
+  // 有注入令牌就用它（当前登录人的身份）；没有才走手动登录。
+  // 令牌存进 authToken（不再是常量），后续轮询与续期都走同一个来源。
+  authToken = INJECTED_TOKEN || (await manualLogin(base));
+  return await fetchOverview(base);
+}
+
+async function loadData() {
+  const primary = serverUrl();
+  // 候选地址链：先试注入的电脑 IP，再试 Android 模拟器访问宿主机的标准网关（雷电/Nox/AVD 多数支持）。
+  const cands = [];
+  if (primary) cands.push(primary);
+  if (!/10\.0\.2\.2/.test(primary || '')) cands.push('http://10.0.2.2:8081');
+  setStatus(null, '连接中…');
+  hideWarn();
+  document.getElementById('cfgBtn').disabled = true;
+  let lastErr = '';
+  for (const base of cands) {
+    try { try { localStorage.setItem('gis_demo_url', base); } catch (e) {} } catch (e) {}
+    try {
+      setStatus(null, '连接中… ' + base);
+      const data = await tryConnect(base);
+
+      // 统一交给 ingestLive：映射 + 就地更新图层 + 状态条（首屏与实时刷新共用一条路径）
+      ingestLive(data, base);
+      document.getElementById('cfgBtn').disabled = false;
+      return;
+    } catch (e) {
+      lastErr = e.message;
+      continue;
+    }
+  }
+  // 全部地址都失败 → 回退内置快照
+  SEGS = GIS.segments;
+  BAL = GIS.balance;
+  // 快照里的 devices 存的是旧的"分区偏移"逻辑坐标，与历史管网最多差数百米，
+  // 必须走 devicePlacement 换成烘焙落点 —— 保证离线态与实时态、与网站三者一致。
+  // 漏点无需换：leakPlacement 会按 leakId 里的设备号直接取烘焙值。
+  DEVS = GIS.devices.map(d => {
+    const c = devicePlacement(d.zoneId, d.deviceId);
+    return Object.assign({}, d, { lng: c[0], lat: c[1] });
+  });
+  LEAKS = GIS.leaks;
+  buildNodeAnchor(SEGS);
+  DATA_MODE = 'snapshot';
+  stopStaleTick();
+  // 令牌失效要说得明白，否则用户看到"实时获取失败"只会以为是断网
+  if (lastErr === 'AUTH_EXPIRED') {
+    setStatus(false, '○ 登录已失效 · 请返回 App 重新登录（已回退快照）');
+    showWarn('snapshot', '⚠ 当前显示的是离线快照 · 非实时数据',
+      '登录已失效，无法向后端取数 · 以下管网 / 设备 / 漏点均为 09-15 内置存档');
+  } else {
+    setStatus(false, '○ 实时获取失败(' + lastErr + ') · 已回退内置快照(09-15)');
+    showWarn('snapshot', '⚠ 当前显示的是离线快照 · 非实时数据',
+      '未连上后端（' + lastErr + '）· 以下管网 / 设备 / 漏点均为 09-15 内置存档，请勿当作实时读数');
+  }
+  document.getElementById('cfgBtn').disabled = false;
+}
+
+function start() { loadData().then(boot); }
+
+// 「配置」里的重新连接：仍走 loadData 的候选地址链（含手动登录），但**不再重建地图**
+// —— 重建会丢视野、丢图层开关，还会撞 Leaflet 的 "Map container is already initialized"。
+document.getElementById('cfgBtn').onclick = async () => {
+  stopLiveRefresh();
+  await loadData();
+  startLiveRefresh();
+};
+try {
+  const saved = localStorage.getItem('gis_demo_url');
+  if (saved) document.getElementById('cfgUrl').value = saved;
+} catch (e) {}
+
+if (window.L) {
+  start();
+} else {
+  window.addEventListener('load', () => { if (window.L) start(); else document.querySelectorAll('#mapErr').forEach(e => e.style.display = 'flex'); });
+}
+</script>
+</body>
+</html>

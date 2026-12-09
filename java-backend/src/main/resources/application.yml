@@ -1,0 +1,29 @@
+spring:
+  application:
+    name: java-backend
+  profiles:
+    active: dev
+
+server:
+  port: 8081
+
+mybatis-plus:
+  type-handlers-package: com.waternet.backend.common.mybatis
+  configuration:
+    map-underscore-to-camel-case: true
+    # ⚠ 不要改回 StdOutImpl：它把每条 SQL + 全部参数直接打到 stdout，
+    #   IoT 模拟器每 5 秒给 33 台设备各写一条读数，一天能生成 600MB+ 日志
+    #   （实测 local-runtime/service-logs/java.log 曾达 667MB / 406 万行）。
+    #   默认的 slf4j 实现走日志级别控制，需要看 SQL 时把下面 com.waternet 调成 debug 即可。
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
+  global-config:
+    db-config:
+      logic-delete-field: isDelete
+      logic-delete-value: true
+      logic-not-delete-value: false
+
+# 日志级别：需要排查 SQL 时把 com.waternet 改成 debug（会打印 SQL，但受级别控制、可随时收窄）
+logging:
+  level:
+    root: info
+    com.waternet: info

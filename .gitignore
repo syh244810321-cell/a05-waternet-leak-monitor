@@ -1,0 +1,30 @@
+# Dependencies and rebuildable outputs
+**/node_modules/
+**/.venv/
+**/venv/
+**/runtime-venv/
+**/__pycache__/
+**/target/
+**/dist/
+**/build/
+**/unpackage/
+*.pyc
+*.log
+*.jar
+*.exe
+*.dll
+# Local data and secrets
+local-runtime/
+**/.env
+**/apikey.env
+**/PostgreSQL.env
+*.pem
+*.key
+*.p12
+*.pfx
+server.env
+deepseek.env
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

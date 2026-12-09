@@ -1,0 +1,19 @@
+{
+  "project": "A05 管网泄漏智能检测与管理系统",
+  "archive_date": "2026-11-27",
+  "archive_version": "a05-private-archive-20261127",
+  "web": "20261121.3",
+  "api": "20261121.5",
+  "ai": "20261116.6",
+  "mobile": "20261121.1",
+  "database_backup": "2026-11-23",
+  "server_removed": true,
+  "credentials_included": false,
+  "notes": [
+    "Assembled source archive; historical versions under archive/.",
+    "Earlier mixed source snapshots do not define Huzhou submission contents."
+  ],
+  "public_release_date": "2026-12-09",
+  "distribution": "public-source",
+  "database_backup_included": false
+}

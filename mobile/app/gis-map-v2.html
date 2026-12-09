@@ -1,0 +1,1073 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>管网一张图 · v2 网站对齐版（演示）</title>
+<link rel="stylesheet" href="hybrid/html/leaflet/leaflet.css">
+<style>
+  :root{
+    --bg:#F7F2EA; --surface:#FFFFFF; --surface-2:#FAF7F2;
+    --ink:#2B2620; --ink-2:#5C544A; --ink-3:#93897C;
+    --brand:#C9441F; --brand-2:#A83617; --brand-bg:#FBEDE7;
+    --line:#EDE5D9;
+    /* 业务语义色（严格对齐 OlMapView.vue） */
+    --press-low:#313695; --press-mid:#fdae61; --press-high:#d73027;
+    --pipe-fallback:#69b1ff;
+    --dev-pressure:#185fa5; --dev-noise:#722ed1; --dev-valve:#d97706; --dev-flow:#16a34a;
+    --dev-offline:#bfbfbf;
+    --leak:#dc2626; --emergency:#d97706; --isolated:#64748b;
+    --glass:rgba(255,255,255,.86);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    background:#EFE8DC;color:var(--ink);padding:34px 30px 60px;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .num{font-variant-numeric:tabular-nums}
+
+  .wrap{display:flex;gap:34px;align-items:flex-start;max-width:1580px;margin:0 auto}
+  .stage{display:flex;gap:26px;flex-shrink:0}
+  .phone-wrap{display:flex;flex-direction:column;align-items:center;gap:12px}
+  .capt{font-size:12px;font-weight:700;color:#8A7F70}
+  .capt b{color:var(--brand)}
+
+  .phone{width:312px;height:660px;background:#17130F;border-radius:42px;padding:10px;
+    box-shadow:0 26px 62px -20px rgba(42,36,29,.5),inset 0 0 0 1px rgba(255,255,255,.07);}
+  .screen{width:100%;height:100%;background:var(--bg);border-radius:33px;overflow:hidden;
+    display:flex;flex-direction:column;position:relative}
+  .statusbar{height:27px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;
+    padding:0 20px;font-size:11px;font-weight:700;color:var(--ink);background:var(--surface);z-index:1200;position:relative}
+  .sb-r{display:flex;gap:5px;align-items:center;font-size:9px;color:var(--ink-2)}
+
+  .mapwrap{flex:1;position:relative;overflow:hidden}
+  .map{position:absolute;inset:0;background:#E8E4DC}
+  .leaflet-container{font:inherit;background:#E8E4DC}
+
+  /* ═══ 悬浮顶部栏 ═══ */
+  .topbar{position:absolute;left:10px;right:10px;top:10px;z-index:900;
+    display:flex;align-items:flex-start;gap:8px;pointer-events:none}
+  .tbcard{flex:1;min-width:0;background:var(--glass);backdrop-filter:blur(14px);
+    -webkit-backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.7);
+    border-radius:14px;padding:9px 12px;box-shadow:0 6px 20px rgba(4,37,63,.16);pointer-events:auto}
+  .tb-t{font-size:13px;font-weight:800;display:flex;align-items:center;gap:6px}
+  .tb-t em{width:3px;height:12px;border-radius:2px;background:var(--brand);display:block}
+  .tb-s{font-size:9.5px;color:var(--ink-3);margin-top:3px}
+  .tb-badge{background:var(--glass);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.7);
+    border-radius:12px;padding:7px 10px;box-shadow:0 6px 20px rgba(4,37,63,.16);pointer-events:auto;
+    display:flex;flex-direction:column;align-items:center;gap:1px}
+  .tb-badge b{font-size:16px;font-weight:800;color:var(--leak);line-height:1}
+  .tb-badge span{font-size:8.5px;color:var(--ink-3);font-weight:700}
+
+  /* ═══ 右侧悬浮按钮组 ═══ */
+  .fabs{position:absolute;right:10px;bottom:132px;z-index:900;display:flex;flex-direction:column;gap:7px}
+  .fab{width:38px;height:38px;border-radius:13px;background:var(--glass);backdrop-filter:blur(14px);
+    border:1px solid rgba(255,255,255,.7);box-shadow:0 6px 18px rgba(4,37,63,.18);
+    display:flex;align-items:center;justify-content:center;cursor:pointer;transition:.15s}
+  .fab:active{transform:scale(.93)}
+  .fab svg{width:17px;height:17px;stroke:var(--ink-2);fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+  .fab.on{background:var(--brand);border-color:var(--brand)}
+  .fab.on svg{stroke:#fff}
+  .fab-sep{height:1px;background:rgba(140,130,115,.25);margin:2px 7px}
+
+  /* ═══ 底部漏点卡片带 ═══ */
+  .leakstrip{position:absolute;left:10px;right:10px;bottom:10px;z-index:950;
+    background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    border:1px solid rgba(255,255,255,.7);border-radius:16px;padding:10px 12px 12px;
+    box-shadow:0 10px 30px rgba(4,37,63,.2)}
+  .ls-h{display:flex;align-items:center;gap:7px;margin-bottom:9px}
+  .ls-t{font-size:12px;font-weight:800}
+  .ls-tag{font-size:9.5px;font-weight:800;color:#fff;background:var(--leak);padding:2px 7px;border-radius:20px}
+  .ls-grip{margin-left:auto;font-size:9px;color:var(--ink-3);font-weight:700}
+  .ls-scroll{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px}
+  .ls-scroll::-webkit-scrollbar{height:0}
+  .ls-card{flex:0 0 152px;border-radius:12px;padding:9px 10px;background:var(--surface);
+    border:1px solid var(--line);cursor:pointer;transition:.16s}
+  .ls-card.on{border-color:var(--leak);box-shadow:0 4px 14px rgba(220,38,38,.18)}
+  .ls-card b{display:block;font-size:11px;font-weight:800}
+  .ls-card s{display:block;font-size:9px;color:var(--ink-3);text-decoration:none;margin:2px 0 6px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ls-bar{height:3px;border-radius:2px;background:#F0E9DF;overflow:hidden;margin-bottom:4px}
+  .ls-bar i{display:block;height:100%;background:var(--leak);border-radius:2px}
+  .ls-conf{font-size:9px;font-weight:800;color:var(--leak)}
+
+  /* ═══ 图层底部抽屉 ═══ */
+  .sheet{position:absolute;left:0;right:0;bottom:0;z-index:1000;background:rgba(250,248,244,.97);
+    backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+    border-radius:20px 20px 0 0;box-shadow:0 -8px 28px rgba(4,37,63,.2);
+    padding:7px 14px 14px;max-height:82%;overflow-y:auto}
+  .sheet::-webkit-scrollbar{width:0}
+  .grip{width:34px;height:4px;border-radius:2px;background:#D8CDBC;margin:0 auto 10px}
+  .sh-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:11px}
+  .sh-t{font-size:13px;font-weight:800}
+  .sh-x{width:22px;height:22px;border-radius:8px;background:#EFE9DF;display:flex;align-items:center;
+    justify-content:center;cursor:pointer}
+  .sh-x svg{width:12px;height:12px;stroke:var(--ink-2);fill:none;stroke-width:2.4;stroke-linecap:round}
+
+  .sh-sec{padding:10px 0}
+  .sh-sec + .sh-sec{border-top:1px dashed #DED3C2}
+  .sh-lab{font-size:10px;font-weight:800;color:var(--ink-3);letter-spacing:.4px;margin-bottom:8px}
+
+  .sw{display:flex;align-items:center;justify-content:space-between;padding:7px 0;cursor:pointer}
+  .sw-l{font-size:11.5px;font-weight:600;color:var(--ink-2);display:flex;align-items:center;gap:7px}
+  .sw-l i{width:7px;height:7px;border-radius:2px;display:block}
+  .toggle{width:36px;height:21px;border-radius:11px;background:#DED3C2;position:relative;transition:.2s;flex-shrink:0}
+  .toggle::after{content:"";position:absolute;top:2.5px;left:2.5px;width:16px;height:16px;border-radius:50%;
+    background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2);transition:.2s}
+  .sw.on .toggle{background:var(--brand)}
+  .sw.on .toggle::after{left:17.5px}
+
+  .gradbar{height:9px;border-radius:5px;margin:6px 0 4px;
+    background:linear-gradient(to right,#313695,#fdae61,#d73027)}
+  .gradlab{display:flex;justify-content:space-between;font-size:9px;color:var(--ink-3);font-weight:700}
+
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px}
+  .chip{display:flex;align-items:center;gap:5px;padding:5px 10px;border-radius:20px;font-size:10.5px;
+    font-weight:700;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);cursor:pointer;transition:.16s}
+  .chip i{width:7px;height:7px;border-radius:50%;display:block}
+  .chip.off{opacity:.42;text-decoration:line-through}
+  .chip.on{border-color:var(--brand);background:var(--brand-bg);color:var(--brand-2)}
+
+  .zone-row{display:flex;align-items:center;gap:8px;padding:6px 0;font-size:10.5px}
+  .zone-row b{font-weight:800;min-width:66px}
+  .zone-row .r{font-weight:800;color:var(--ink)}
+  .zone-row .mini{height:4px;flex:1;border-radius:2px;background:#F0E9DF;overflow:hidden}
+  .zone-row .mini i{display:block;height:100%;border-radius:2px}
+  .zone-row .bad{font-size:8.5px;font-weight:800;color:#fff;background:var(--leak);padding:1px 5px;border-radius:9px}
+
+  /* ═══ 设备气泡 ═══ */
+  .dev-pop{background:rgba(255,255,255,.97);backdrop-filter:blur(12px);border-radius:13px;
+    box-shadow:0 8px 24px rgba(4,37,63,.24);padding:10px 12px;min-width:150px;
+    font-family:-apple-system,"PingFang SC",sans-serif;border:1px solid rgba(255,255,255,.8)}
+  .dp-h{display:flex;align-items:center;gap:6px;margin-bottom:7px}
+  .dp-h i{width:9px;height:9px;border-radius:50%;display:block;flex-shrink:0}
+  .dp-h b{font-size:11.5px;font-weight:800;color:#2B2620}
+  .dp-h span{font-size:8.5px;color:#93897C;margin-left:auto;font-weight:700}
+  .dp-g{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:7px}
+  .dp-c{background:#FAF7F2;border-radius:7px;padding:5px 7px}
+  .dp-k{font-size:8.5px;color:#93897C;font-weight:700}
+  .dp-v{font-size:12.5px;font-weight:800;color:#2B2620;margin-top:1px}
+  .dp-v small{font-size:8.5px;font-weight:700;color:#93897C}
+  .dp-f{font-size:8.5px;color:#93897C;border-top:1px solid #EDE5D9;padding-top:6px}
+  .dp-meta{display:flex;gap:5px;margin-top:6px}
+  .dp-tag{font-size:8.5px;font-weight:800;padding:2px 6px;border-radius:8px;background:#EFE9DF;color:#5C544A}
+
+  /* ═══ Leaflet 覆盖样式 ═══ */
+  .leaflet-popup-content-wrapper{background:transparent;box-shadow:none;padding:0;border-radius:0}
+  .leaflet-popup-content{margin:0;line-height:1.4}
+  .leaflet-popup-tip{background:rgba(255,255,255,.97);box-shadow:0 3px 10px rgba(4,37,63,.18)}
+  .leaflet-popup-close-button{display:none}
+  .leaflet-tile-pane{filter:saturate(.92)}
+
+  .pulse{width:20px;height:20px;border-radius:50%;background:rgba(220,38,38,.42);position:relative;
+    animation:pl 1.9s ease-out infinite}
+  .pulse::after{content:"";position:absolute;left:50%;top:50%;width:11px;height:11px;margin:-5.5px 0 0 -5.5px;
+    border-radius:50%;background:#dc2626;border:1.6px solid #fff}
+  @keyframes pl{0%{transform:scale(.55);opacity:.95}70%{opacity:.15}100%{transform:scale(2.1);opacity:0}}
+
+  /* ═══ 说明面板 ═══ */
+  .spec{flex:1;min-width:400px;background:var(--surface);border-radius:20px;padding:26px 28px 34px;
+    box-shadow:0 12px 40px -16px rgba(42,36,29,.2);max-height:calc(100vh - 94px);overflow-y:auto}
+  .spec::-webkit-scrollbar{width:6px}
+  .spec::-webkit-scrollbar-thumb{background:#DED3C2;border-radius:3px}
+  .sp-tag{display:inline-block;font-size:10.5px;font-weight:800;letter-spacing:.6px;color:var(--brand);
+    background:var(--brand-bg);padding:4px 10px;border-radius:20px;margin-bottom:12px}
+  .sp-h1{font-size:23px;font-weight:800;letter-spacing:-.4px;line-height:1.3}
+  .sp-sub{font-size:12px;color:var(--ink-3);margin-top:9px;line-height:1.7}
+  .sp-sec{margin-top:26px;padding-top:22px;border-top:1px solid var(--line)}
+  .sp-sec:first-of-type{border-top:0}
+  .sp-h2{font-size:14px;font-weight:800;display:flex;align-items:center;gap:8px;margin-bottom:12px}
+  .sp-h2 em{width:20px;height:20px;border-radius:7px;background:var(--brand);color:#fff;font-style:normal;
+    font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+  .sp-p{font-size:12px;color:var(--ink-2);line-height:1.8}
+  .sp-p + .sp-p{margin-top:8px}
+  .sp-p b{color:var(--ink);font-weight:800}
+
+  table{width:100%;border-collapse:collapse;font-size:11.5px;margin:4px 0}
+  th{text-align:left;font-weight:800;color:var(--ink);background:#FAF7F2;padding:8px 9px;font-size:11px}
+  th:first-child{border-radius:8px 0 0 8px} th:last-child{border-radius:0 8px 8px 0}
+  td{padding:8px 9px;border-bottom:1px solid var(--line);color:var(--ink-2);vertical-align:top;line-height:1.6}
+  tr:last-child td{border-bottom:0}
+  td b{color:var(--ink);font-weight:700}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;background:#F4EFE7;
+    padding:1px 5px;border-radius:5px;color:#7A5C3E}
+
+  ol.il{padding-left:19px;font-size:12px;color:var(--ink-2);line-height:1.9}
+  ol.il li{margin-bottom:3px}
+  ol.il b{color:var(--ink)}
+  ul.ck{padding-left:0;list-style:none;font-size:12px;color:var(--ink-2);line-height:1.85}
+  ul.ck li{padding-left:19px;position:relative}
+  ul.ck li::before{content:"✓";position:absolute;left:0;color:#1E9E6A;font-weight:800}
+
+  .swatches{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+  .sw2{flex:1 1 84px;border-radius:10px;overflow:hidden;border:1px solid var(--line)}
+  .sw2-c{height:30px}
+  .sw2-l{padding:6px 8px;font-size:9.5px;line-height:1.45}
+  .sw2-l b{display:block;font-size:10px;font-weight:800;color:var(--ink)}
+  .sw2-l span{color:var(--ink-3);font-family:ui-monospace,monospace;font-size:9px}
+
+  .warnbox{background:#FDF6EC;border-left:3px solid #E6A23C;border-radius:0 10px 10px 0;padding:11px 13px;
+    font-size:11.5px;color:#8A6D3B;line-height:1.75;margin-top:10px}
+  .warnbox b{color:#7A5C20}
+  .okbox{background:#EDF7F2;border-left:3px solid #1E9E6A;border-radius:0 10px 10px 0;padding:11px 13px;
+    font-size:11.5px;color:#2F6B52;line-height:1.75;margin-top:10px}
+  .okbox b{color:#1E5B44}
+  .foot{margin-top:26px;padding-top:16px;border-top:1px solid var(--line);font-size:10.5px;color:var(--ink-3);line-height:1.7}
+  #mapErr{display:none;position:absolute;inset:0;z-index:1100;background:rgba(247,242,234,.97);
+    flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:24px}
+  #mapErr b{font-size:13px;color:var(--ink)}
+  #mapErr span{font-size:11px;color:var(--ink-3);line-height:1.7}
+
+  /* ═══ 顶部连接配置条 ═══ */
+  .cfgbar{display:flex;align-items:center;justify-content:space-between;gap:16px;max-width:1580px;margin:0 auto 18px;
+    background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 16px;
+    box-shadow:0 8px 28px -16px rgba(42,36,29,.25)}
+  .cfg-l{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:700;color:var(--ink-2)}
+  .cfg-dot{width:9px;height:9px;border-radius:50%;background:#C9C0B2;box-shadow:0 0 0 3px rgba(201,192,178,.25);transition:.2s}
+  .cfg-dot.ok{background:#1E9E6A;box-shadow:0 0 0 3px rgba(30,158,106,.25)}
+  .cfg-dot.err{background:var(--leak);box-shadow:0 0 0 3px rgba(220,38,38,.22)}
+  .cfg-txt{font-variant-numeric:tabular-nums}
+  .cfg-r{display:flex;align-items:center;gap:8px}
+  .cfg-in{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:var(--ink);
+    border:1px solid var(--line);border-radius:9px;padding:7px 11px;width:300px;background:var(--surface-2);outline:none}
+  .cfg-in:focus{border-color:var(--brand)}
+  .cfg-btn{font-size:12px;font-weight:800;color:#fff;background:var(--brand);border:0;border-radius:9px;padding:8px 15px;cursor:pointer;transition:.15s}
+  .cfg-btn:active{transform:scale(.96)}
+  .cfg-btn:disabled{opacity:.6;cursor:progress}
+
+  @media(max-width:1460px){ .wrap{flex-direction:column;align-items:center} .spec{max-height:none;width:100%} }
+
+  /* ═══ App 单屏模式覆盖（由 uni-app web-view 载入时生效）═══ */
+  html,body{height:100%;overflow:hidden}
+  body{padding:0;background:#17130F}
+  .wrap,.stage{display:block;max-width:none;margin:0}
+  .spec{display:none!important}
+  .phone-wrap{position:fixed;inset:0;gap:0;z-index:1}
+  #phone2{display:none!important}
+  .capt{display:none}
+  .statusbar{display:none}
+  .phone{width:100%!important;height:100%!important;border-radius:0;padding:0;box-shadow:none;background:transparent}
+  .screen{border-radius:0}
+  .topbar{top:78px}
+  .leakstrip{bottom:max(10px,env(safe-area-inset-bottom,10px))}
+  .cfgbar{position:fixed;left:10px;right:auto;top:40px;z-index:970;margin:0;max-width:64%;
+    background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    border:1px solid rgba(255,255,255,.7);border-radius:12px;padding:5px 10px;
+    box-shadow:0 6px 20px rgba(4,37,63,.16)}
+  /* v2 是桌面演示页：保留右侧输入区，便于手填账号密码登录（页面内不预填凭据） */
+  .cfgbar .cfg-l{font-size:11px}
+  .cfgbar .cfg-txt{font-size:10px}
+  /* ── v2 对齐：设备压力标注（网站 OlMapView Text 样式） ── */
+  .dev-lab{
+    font:600 9px/12px 'Inter',system-ui,sans-serif;
+    color:#fff;text-align:center;white-space:nowrap;
+    text-shadow:0 0 2px rgba(0,0,0,.85),0 0 3px rgba(0,0,0,.6);
+    pointer-events:none;letter-spacing:.2px;
+  }
+  /* ── v2 对齐：吸附开关按钮 ── */
+  .fab.snap-fab{font:600 10px/1 'Inter',system-ui,sans-serif;color:var(--ink-2);display:flex;align-items:center;justify-content:center}
+  .fab.snap-fab.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+</style>
+</head>
+<body>
+  <div class="cfgbar" id="cfgbar">
+    <div class="cfg-l">
+      <span class="cfg-dot" id="cfgDot"></span>
+      <span class="cfg-txt" id="cfgTxt">未连接</span>
+    </div>
+    <div class="cfg-r">
+      <input id="cfgUrl" class="cfg-in" value="http://localhost:8081" spellcheck="false">
+      <input id="cfgUser" class="cfg-in" placeholder="登录账号" spellcheck="false">
+      <input id="cfgPwd" class="cfg-in" type="password" placeholder="登录密码" spellcheck="false">
+      <button id="cfgBtn" class="cfg-btn">连接 / 刷新</button>
+    </div>
+  </div>
+
+<div class="wrap">
+  <div class="stage">
+
+    <!-- ═══════════ 手机 ① 管网一张图（主视图） ═══════════ -->
+    <div class="phone-wrap">
+      <div class="phone"><div class="screen">
+        <div class="statusbar"><span class="num">11:40</span>
+          <div class="sb-r"><span>5G</span><span>▮▮▮</span><span>84%</span></div></div>
+        <div class="mapwrap">
+          <div class="map" id="map1"></div>
+
+          <div class="topbar">
+            <div class="tbcard">
+              <div class="tb-t"><em></em>管网一张图</div>
+              <div class="tb-s">v2 与网站渲染对齐 · 压力 · 流量 · 热力</div>
+            </div>
+            <div class="tb-badge"><b id="leakCount1">3</b><span>漏点</span></div>
+          </div>
+
+          <div class="fabs">
+            <div class="fab" id="zin1" title="放大"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
+            <div class="fab" id="zout1" title="缩小"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></div>
+            <div class="fab-sep"></div>
+            <div class="fab" id="loc1" title="定位管网"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="2.5"/></svg></div>
+            <div class="fab" id="base1" title="底图切换"><svg viewBox="0 0 24 24"><path d="M12 3 3 7.5l9 4.5 9-4.5L12 3z"/><path d="m3 12.5 9 4.5 9-4.5"/></svg></div>
+            <div class="fab snap-fab on" id="snapT" title="设备/管线吸附到历史管网（与网站一致）">吸附</div>
+            <div class="fab" id="layer1" title="图层"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></div>
+          </div>
+
+          <div class="leakstrip">
+            <div class="ls-h">
+              <div class="ls-t">声波漏点定位</div>
+              <div class="ls-tag" id="leakTag1">3 处</div>
+              <div class="ls-grip">左滑查看更多 →</div>
+            </div>
+            <div class="ls-scroll" id="leakStrip1"></div>
+          </div>
+
+          <div id="mapErr"><b>地图瓦片加载失败</b>
+            <span>本机访问不到高德瓦片服务。<br>管网数据仍已加载，稍后重试或检查网络。</span></div>
+
+          <div class="sheet" id="sheet">
+            <div class="grip"></div>
+            <div class="sh-h">
+              <div class="sh-t">图层与图例</div>
+              <div class="sh-x" id="sheetClose"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
+            </div>
+
+            <div class="sh-sec">
+              <div class="sh-lab">图层开关</div>
+              <div class="sw on" data-ly="pressure"><div class="sw-l"><i style="background:linear-gradient(90deg,#313695,#fdae61,#d73027)"></i>压力分布</div><div class="toggle"></div></div>
+              <div class="sw on" data-ly="flow"><div class="sw-l"><i style="background:#69b1ff"></i>流量分布</div><div class="toggle"></div></div>
+              <div class="sw on" data-ly="heat"><div class="sw-l"><i style="background:linear-gradient(90deg,#00bfff,#ff4500)"></i>漏损热力图</div><div class="toggle"></div></div>
+              <div class="sw on" data-ly="leak"><div class="sw-l"><i style="background:#dc2626"></i>声波漏点（&lt;2m）</div><div class="toggle"></div></div>
+              <div class="sw on" data-ly="emergency"><div class="sw-l"><i style="background:#d97706"></i>爆管应急态势</div><div class="toggle"></div></div>
+            </div>
+
+            <div class="sh-sec">
+              <div class="sh-lab">图例</div>
+              <div class="gradbar"></div>
+              <div class="gradlab"><span>低压 0</span><span>中压 0.53</span><span>高压 1.6 MPa</span></div>
+              <div class="sw-l" style="margin-top:9px">
+                <i style="background:#dc2626;border-radius:50%;box-shadow:0 0 0 1.5px rgba(220,38,38,.3)"></i>
+                漏点 ± 误差圆（实测半径 1.9 m）
+              </div>
+            </div>
+
+            <div class="sh-sec">
+              <div class="sh-lab">设备类型过滤</div>
+              <div class="chips" id="devChips"></div>
+            </div>
+
+            <div class="sh-sec">
+              <div class="sh-lab">分区产销差率（今日）</div>
+              <div id="zoneList"></div>
+            </div>
+          </div>
+        </div>
+      </div></div>
+      <div class="capt">① 管网一张图 · <b>拖动/缩放/点设备</b></div>
+    </div>
+
+    <!-- ═══════════ 手机 ② 图层面板 + 设备气泡（App 单屏模式隐藏，图层抽屉已并入手机①）═══════════ -->
+    <div class="phone-wrap" id="phone2">
+      <div class="phone"><div class="screen">
+        <div class="statusbar"><span class="num">11:40</span>
+          <div class="sb-r"><span>5G</span><span>▮▮▮</span><span>84%</span></div></div>
+        <div class="mapwrap">
+          <div class="map" id="map2"></div>
+
+          <div class="topbar">
+            <div class="tbcard">
+              <div class="tb-t"><em></em>管网一张图</div>
+              <div class="tb-s" id="tbSub2">图层与图例 · 设备过滤</div>
+            </div>
+          </div>
+
+          <!-- 图层抽屉已移至手机①（App 单屏模式只保留一张地图） -->
+        </div>
+      </div></div>
+      <div class="capt">② 图层面板 + <b>设备详情气泡</b></div>
+    </div>
+
+  </div>
+
+  <!-- ═══════════ 说明面板 ═══════════ -->
+  <aside class="spec">
+    <span class="sp-tag">UI DESIGN SPEC</span>
+    <h1 class="sp-h1">App 端「管网一张图」设计方案</h1>
+    <p class="sp-sub">
+      把网站 GIS 页面搬到手机。核心不是缩小，而是重新分配屏幕：<b>地图必须占满</b>，
+      所有控制项从"左上浮岛"挪到手指够得着的边缘。
+    </p>
+
+    <div class="sp-sec">
+      <div class="sp-h2"><em>1</em>与 Web 端的对应关系</div>
+      <table>
+        <tr><th>维度</th><th>Web 端</th><th>App 端</th><th>为什么改</th></tr>
+        <tr><td>布局</td><td>全屏地图 + 左上毛玻璃浮岛</td><td>全屏地图 + 顶部条 / 右侧 FAB / 底部抽屉</td><td>手机上左上角是手指最难够到的区域</td></tr>
+        <tr><td>图层控制</td><td>左侧浮岛常驻</td><td>底部上滑抽屉</td><td>不遮挡地图，且可容纳更多内容</td></tr>
+        <tr><td>设备标签</td><td>圆点内显示压力数值</td><td>仅圆点，<b>点击弹气泡</b></td><td>18 个数字在手机上会糊成一团</td></tr>
+        <tr><td>漏点列表</td><td>底部横向卡片带</td><td><b>保留</b>（横向卡片带）</td><td>这个模式本身就很适合手机</td></tr>
+        <tr><td>爆管推演</td><td>右侧抽屉（440px）</td><td>底部抽屉 / 全屏二级页</td><td>手机上宽度不够放 440px 抽屉</td></tr>
+        <tr><td>数据接口</td><td colspan="2" style="text-align:center"><b>同一个 <span class="mono">/api/gis/overview</span>，零改动</b></td><td>同源</td></tr>
+      </table>
+    </div>
+
+    <div class="sp-sec">
+      <div class="sp-h2"><em>2</em>三个必须处理的技术点</div>
+      <p class="sp-p">
+        <b>① 坐标系纠偏（最关键）。</b>
+        网站用 <b>WGS84</b>（<span class="mono">geo.ts</span> 注释明确写明"演示区中心：宁波市中心，WGS84"）；
+        而国内可用的高德/腾讯瓦片是 <b>GCJ-02</b>。直接叠加会产生 <b>300–500 米</b>的系统性偏移——对"按图找故障"是致命的。
+        原型里内置了标准 WGS84→GCJ-02 纠偏算法，叠加后管线精确贴合街道。
+      </p>
+      <p class="sp-p">
+        <b>② 两层管网，各司其职。</b>
+        网站其实画了两套线：<span class="mono">pipes_web.json</span> 的 <b>503 段历史管网</b>（真实 DXF 数据烘焙，只做浅色背景底网）
+        与数据库的 <b>15 段业务拓扑</b>（参与压力/流量着色）。原型两层都还原了，层次清楚不打架。
+      </p>
+      <p class="sp-p">
+        <b>③ 坐标吸附。</b>
+        设备的逻辑坐标与管段端点在渲染前都会被"吸"到历史管网上最近的点（<span class="mono">nearestPipePoint</span>）。
+        这一步不做的话，物流点会悬在街道外面、线和点会脱开。原型复刻了同一套算法。
+      </p>
+      <div class="okbox">
+        <b>验证过的事：</b>网站历史管网烘焙在北京（锚点 116.397, 39.909），经 <span class="mono">×3.2</span> 缩放搬到宁波。
+        原型复刻后实测跨度 <b>1897 m × 910 m</b>，与 <span class="mono">geo.ts</span> 注释里的"约 1907 m × 919 m"一致 —— 换算链路是对的。
+      </div>
+    </div>
+
+    <div class="sp-sec">
+      <div class="sp-h2"><em>3</em>视觉规格（逐条对齐 OlMapView.vue）</div>
+      <table>
+        <tr><th>元素</th><th>规格</th></tr>
+        <tr><td>压力着色</td><td>按 <span class="mono">press/1.6</span> 分三档：&lt;0.33 <b>#313695</b>蓝 · &lt;0.66 <b>#fdae61</b>橙 · 其余 <b>#d73027</b>红</td></tr>
+        <tr><td>流量线宽</td><td><span class="mono">clamp(2 + flow/50, 2, 8)</span> px</td></tr>
+        <tr><td>设备四色</td><td>压力计 <b>#185fa5</b> · 噪声仪 <b>#722ed1</b> · 阀门 <b>#d97706</b> · 流量计 <b>#16a34a</b></td></tr>
+        <tr><td>设备描边</td><td>取当前压力色（3px），点内文字为压力值</td></tr>
+        <tr><td>漏损热力</td><td>渐变 <span class="mono">透明蓝→天蓝→青绿→黄→橙红→红</span>，权重按产销差率归一化 + 超标加权</td></tr>
+        <tr><td>漏点</td><td>误差圆 <span class="mono">rgba(255,77,79,.15)</span> + <b>#dc2626</b> 虚线边；中心红点标"漏"</td></tr>
+        <tr><td>爆管应急</td><td>爆管段 <b>#dc2626</b> 6px；受影响 <b>#d97706</b> 4px 虚线；隔离段 <b>#64748b</b> 3px</td></tr>
+      </table>
+    </div>
+
+    <div class="sp-sec">
+      <div class="sp-h2"><em>4</em>这版原型用的是真实数据</div>
+      <table>
+        <tr><th>数据</th><th>实测值</th></tr>
+        <tr><td>历史管网</td><td><b>503 段</b>（来自 <span class="mono">pipes_web.json</span>，已换算到宁波）</td></tr>
+        <tr><td>业务管段</td><td><b>15 条</b>，压力 0.376–0.539 MPa、流量 49–372 m³/h</td></tr>
+        <tr><td>设备</td><td><b>18 台</b>：流量计 9 · 压力计 6 · 噪声仪 3，全部在线无异常</td></tr>
+        <tr><td>声波漏点</td><td><b>3 处</b>：鄞州 DC01-NO（90%）· 海曙 XC02-NO（71%）· 江北 NC03-NO（93%），误差半径均 1.9 m</td></tr>
+        <tr><td>产销差率</td><td>鄞州 12.97% · 海曙 12.86% · 江北 12.52%，<b>三个区全部超标</b></td></tr>
+      </table>
+      <div class="warnbox">
+        <b>一处需要你确认：</b>接口里还有 3 个分区（鄞州 / 海曙 / 段塘）返回"无进水数据"，
+        与有数据的鄞州/海曙/江北并存。这个分区命名不统一的问题在原系统里也存在，App 端我按接口原样展示。
+      </div>
+    </div>
+
+    <div class="sp-sec">
+      <div class="sp-h2"><em>5</em>交互清单（原型里都能操作）</div>
+      <ul class="ck">
+        <li><b>拖动 / 滚轮缩放</b>两张地图（真实 Leaflet 底图）</li>
+        <li>右侧 <b>+ / −</b> 缩放，<b>⌖</b> 一键回到管网范围</li>
+        <li><b>底图切换</b>：高德矢量 ↔ 卫星影像</li>
+        <li>点 <b>图层按钮</b> → 底板上滑面板（手机②）</li>
+        <li>面板里 <b>5 个图层开关</b>，实时影响两张地图</li>
+        <li><b>设备类型过滤</b>：压力计 / 噪声仪 / 流量计，可多选</li>
+        <li>点任意<b>设备圆点</b> → 弹出详情气泡（名称 / 流量 / 压力 / 类型 / 数据源）</li>
+        <li>点底部<b>漏点卡片</b> → 地图飞向该漏点</li>
+      </ul>
+    </div>
+
+    <div class="sp-sec">
+      <div class="sp-h2"><em>6</em>落地到 uni-app 的注意点</div>
+      <ol class="il">
+        <li><b>不要用 web-view 嵌 Leaflet。</b>App 端直接用 uni-app 原生 <span class="mono">&lt;map&gt;</span> 组件 —— 它支持 <span class="mono">markers / polyline / circles / polygons</span>，性能远好于 web-view，且不吃 WebView 内存。</li>
+        <li><b>坐标系仍是 GCJ-02。</b>uni-app 的 <span class="mono">&lt;map&gt;</span> 在 App 端走高德/腾讯 SDK，一律 GCJ-02。所以 WGS84→GCJ-02 的纠偏算法必须保留，不能省。</li>
+        <li><b><span class="mono">&lt;map&gt;</span> 没有原生热力图。</b>用多层同心半透明圆模拟（原型里就是这么做的），或引入原生插件。</li>
+        <li><b>503 段底网要合并成一条 MultiPolyline。</b>分成 503 个对象会让渲染层卡顿；合并后一次提交，实测最顺。</li>
+        <li><b>图层开关用 <span class="mono">:polyline</span> 数组重绑</b>而不是逐条增删，避免频繁 setData。</li>
+        <li><b>别用 <span class="mono">@tap</span>，用 <span class="mono">@click</span></b>（雷电模拟器滚轮误触的老坑）。</li>
+      </ol>
+    </div>
+
+    <div class="foot">
+      原型文件 <span class="mono">gis-design.html</span> · 地图瓦片走在线高德服务（本机已实测连通）<br>
+      数据来源 <span class="mono">/api/gis/overview</span>（顶部连接条实时拉取，自动登录 admin）+ 历史底网 <span class="mono">pipes_web.json</span>（内置 503 段，与网站同源静态资源）<br>
+      实时获取失败会自动回退到 09-15 内置快照，演示永远可打开；视觉规格逐条对齐 <span class="mono">vue-frontend/src/components/gis/OlMapView.vue</span>
+    </div>
+  </aside>
+</div>
+
+<script src="hybrid/html/leaflet/leaflet.js"></script>
+<script src="hybrid/html/leaflet/leaflet-heat.js"></script>
+<script>
+/* ═══════════════════════════════════════════════════════════════
+   数据（真实）
+   ═══════════════════════════════════════════════════════════════ */
+const GIS = {"center":[121.5504,29.8746],"zoom":15,"pipes":[[121.544844926,29.8771152,121.545453821,29.87712768],[121.545453821,29.87712768,121.546192932,29.87713632],[121.546192932,29.87713632,121.546670197,29.87714208],[121.546670197,29.87714208,121.54705065,29.87715008],[121.54705065,29.87715008,121.54720889,29.87715808],[121.54720889,29.87715808,121.547729182,29.87715904],[121.547729182,29.87715904,121.548536231,29.8771712],[121.548536231,29.8771712,121.548868845,29.87717376],[121.548868845,29.87717376,121.549135502,29.87717888],[121.549135502,29.87717888,121.549832151,29.87718784],[121.549832151,29.87718784,121.550401698,29.87719648],[121.550401698,29.87719648,121.551284611,29.87721056],[121.551284611,29.87721056,121.551908509,29.87721376],[121.551908509,29.87721376,121.551988903,29.8772128],[121.551988903,29.8772128,121.552415781,29.87720288],[121.552415781,29.87720288,121.552423707,29.87693536],[121.552423707,29.87693536,121.552433331,29.8763904],[121.552433331,29.8763904,121.552434747,29.87623648],[121.552434747,29.87623648,121.552411535,29.87623552],[121.552411535,29.87623552,121.552386907,29.87620096],[121.552423707,29.87693536,121.552764813,29.87684192],[121.552764813,29.87684192,121.553451837,29.87663552],[121.553451837,29.87663552,121.553591393,29.87658304],[121.553451837,29.87663552,121.553460896,29.87666368],[121.553460896,29.87666368,121.553500526,29.87667424],[121.553591393,29.87658304,121.553590827,29.87648384],[121.553591393,29.87658304,121.554091588,29.87637856],[121.554091588,29.87637856,121.554780594,29.87611552],[121.554780594,29.87611552,121.554881369,29.87608128],[121.554881369,29.87608128,121.55483183,29.87588704],[121.554780594,29.87611552,121.55476644,29.87607616],[121.55476644,29.87607616,121.554801541,29.87606496],[121.554881369,29.87608128,121.555454313,29.87586528],[121.555454313,29.87586528,121.555420627,29.87575616],[121.555454313,29.87586528,121.555616516,29.87580416],[121.555616516,29.87580416,121.55559755,29.87574304],[121.55559755,29.87574304,121.555542916,29.87576576],[121.555616516,29.87580416,121.556023295,29.8756464],[121.556023295,29.8756464,121.556037166,29.87558752],[121.556037166,29.87558752,121.556084439,29.8755776],[121.556084439,29.8755776,121.556136242,29.87556416],[121.556136242,29.87556416,121.556143036,29.87559968],[121.556143036,29.87559968,121.556216636,29.87557664],[121.556084439,29.8755776,121.556087836,29.87452576],[121.556087836,29.87452576,121.556058963,29.87452704],[121.556058963,29.87452704,121.556058963,29.87448576],[121.556087836,29.87452576,121.556095479,29.87357504],[121.556095479,29.87357504,121.55609463,29.87352032],[121.55609463,29.87352032,121.555897327,29.87353024],[121.556095479,29.87357504,121.556021031,29.87357792],[121.556021031,29.87357792,121.556021031,29.8736592],[121.55609463,29.87352032,121.556096895,29.87252288],[121.556216636,29.87557664,121.556879599,29.87531904],[121.556216636,29.87557664,121.556202199,29.87552192],[121.556202199,29.87552192,121.556266174,29.87550432],[121.556879599,29.87531904,121.556866294,29.87527616],[121.556879599,29.87531904,121.55747519,29.87509248],[121.55747519,29.87509248,121.557538882,29.87506528],[121.557538882,29.87506528,121.557534352,29.875024],[121.557534352,29.875024,121.558107297,29.8748192],[121.55747519,29.87509248,121.557460753,29.87505184],[121.558107297,29.8748192,121.558255063,29.87476256],[121.558255063,29.87476256,121.558259592,29.87399776],[121.558107297,29.8748192,121.55811862,29.87486048],[121.55811862,29.87486048,121.558184577,29.87483904],[121.558259592,29.87399776,121.558323567,29.87399744],[121.558323567,29.87399744,121.558322435,29.87408864],[121.558259592,29.87399776,121.558266952,29.87357024],[121.558266952,29.87357024,121.55829073,29.87353824],[121.55829073,29.87353824,121.558296392,29.87335264],[121.558296392,29.87335264,121.558296675,29.87288768],[121.558296675,29.87288768,121.558336871,29.87281792],[121.558336871,29.87281792,121.558335739,29.87271328],[121.558296392,29.87335264,121.558211186,29.87335328],[121.558211186,29.87335328,121.558211186,29.87326368],[121.558335739,29.87271328,121.558334041,29.8726512],[121.558334041,29.8726512,121.558332908,29.87253632],[121.558332908,29.87253632,121.558279124,29.87253632],[121.558279124,29.87253632,121.558279407,29.87234816],[121.558279407,29.87234816,121.558240909,29.87234912],[121.558240909,29.87234912,121.558240909,29.872392],[121.558334041,29.8726512,121.558404243,29.87264768],[121.558404243,29.87264768,121.55864599,29.8726496],[121.558335739,29.87271328,121.558403394,29.8727104],[121.558403394,29.8727104,121.558403394,29.87308128],[121.558403394,29.8727104,121.558640045,29.872712],[121.552434747,29.87623648,121.552447485,29.8752848],[121.552447485,29.8752848,121.552423141,29.8752848],[121.552423141,29.8752848,121.552423141,29.87524576],[121.552447485,29.8752848,121.552461639,29.87440672],[121.552461639,29.87440672,121.552425122,29.8744064],[121.552425122,29.8744064,121.552427104,29.87436096],[121.552461639,29.87440672,121.552469282,29.87426464],[121.552469282,29.87426464,121.552467867,29.87422752],[121.552467867,29.87422752,121.552534389,29.87422464],[121.552534389,29.87422464,121.552833317,29.87421824],[121.552469282,29.87426464,121.552287548,29.87426176],[121.552287548,29.87426176,121.552269714,29.87426176],[121.552269714,29.87426176,121.552260372,29.87568992],[121.552287548,29.87426176,121.552287548,29.87429376],[121.552534389,29.87422464,121.552534389,29.87401824],[121.552534389,29.87401824,121.552465602,29.87379456],[121.552465602,29.87379456,121.554093569,29.87382464],[121.554093569,29.87382464,121.554089606,29.87372864],[121.554089606,29.87372864,121.554200855,29.87373088],[121.554200855,29.87373088,121.554208498,29.87366848],[121.554208498,29.87366848,121.554207083,29.8735456],[121.554207083,29.8735456,121.554172831,29.87354528],[121.554172831,29.87354528,121.554172831,29.87350688],[121.554207083,29.8735456,121.554226332,29.87250176],[121.554226332,29.87250176,121.554196326,29.87250112],[121.554196326,29.87250112,121.554196326,29.87254464],[121.554226332,29.87250176,121.554225483,29.8724464],[121.554225483,29.8724464,121.554428165,29.87245984],[121.554225483,29.8724464,121.554240202,29.87147648],[121.554240202,29.87147648,121.554203686,29.87147712],[121.554203686,29.87147712,121.554203686,29.87152832],[121.554240202,29.87147648,121.554263132,29.87061408],[121.553590827,29.87648384,121.553610643,29.87419616],[121.553610643,29.87419616,121.553005144,29.874216],[121.553610643,29.87419616,121.553758125,29.87419616],[121.553758125,29.87419616,121.553758125,29.87412128],[121.553758125,29.87412128,121.554010062,29.8741136],[121.554010062,29.8741136,121.55403469,29.87415776],[121.55403469,29.87415776,121.554090456,29.87423904],[121.554090456,29.87423904,121.55419123,29.87424384],[121.55419123,29.87424384,121.554189249,29.87407392],[121.554189249,29.87407392,121.554189249,29.87392416],[121.554189249,29.87407392,121.55437806,29.87405728],[121.55437806,29.87405728,121.554397592,29.87405824],[121.554397592,29.87405824,121.554391082,29.87464064],[121.55437806,29.87405728,121.554386836,29.87358368],[121.554386836,29.87358368,121.554408632,29.8735824],[121.554408632,29.8735824,121.554447697,29.873584],[121.554447697,29.873584,121.554491857,29.87358368],[121.554491857,29.87358368,121.554494121,29.8735376],[121.55419123,29.87424384,121.5541884,29.87472192],[121.5541884,29.87472192,121.554133483,29.8747232],[121.554133483,29.8747232,121.554133483,29.87478496],[121.5541884,29.87472192,121.554193778,29.87507584],[121.552465602,29.87379456,121.552454562,29.87350144],[121.552454562,29.87350144,121.552440974,29.87330336],[121.552440974,29.87330336,121.552450033,29.87327424],[121.552450033,29.87327424,121.552472113,29.87328384],[121.552472113,29.87328384,121.552483436,29.87324704],[121.552450033,29.87327424,121.552660075,29.872504],[121.552660075,29.872504,121.552709613,29.87252384],[121.552709613,29.87252384,121.552726032,29.87247392],[121.552660075,29.872504,121.552932394,29.8715824],[121.552932394,29.8715824,121.552940886,29.87154496],[121.552932394,29.8715824,121.552917108,29.87157728],[121.551988903,29.8772128,121.551980128,29.87759424],[121.551980128,29.87759424,121.5519739,29.8776832],[121.5519739,29.8776832,121.551714037,29.87767616],[121.5519739,29.8776832,121.552175167,29.87768384],[121.552175167,29.87768384,121.552622426,29.8776896],[121.552622426,29.8776896,121.5526697,29.87777568],[121.5526697,29.87777568,121.552956455,29.87777952],[121.552956455,29.87777952,121.554430712,29.87780416],[121.554430712,29.87780416,121.554597161,29.87780384],[121.554597161,29.87780384,121.555949412,29.8778224],[121.555949412,29.8778224,121.556048489,29.87782528],[121.556048489,29.87782528,121.556047357,29.87784544],[121.556047357,29.87784544,121.556281743,29.87785184],[121.556281743,29.87785184,121.556328168,29.87785184],[121.556328168,29.87785184,121.556328168,29.87780672],[121.556328168,29.87785184,121.556327884,29.87801472],[121.556327884,29.87801472,121.556369213,29.87801472],[121.54705065,29.87715008,121.54705518,29.87709408],[121.54705518,29.87709408,121.547074995,29.87673344],[121.547074995,29.87673344,121.547037346,29.87673376],[121.547037346,29.87673376,121.547042158,29.87619776],[121.548536231,29.8771712,121.548523492,29.87752288],[121.548523492,29.87752288,121.548536231,29.87794208],[121.548536231,29.87794208,121.548664464,29.87794208],[121.548664464,29.87794208,121.548664464,29.87882144],[121.551284611,29.87721056,121.551284611,29.8763904],[121.551284611,29.8763904,121.551284611,29.87507584],[121.551284611,29.87507584,121.551054471,29.87506432],[121.551054471,29.87506432,121.551054471,29.874712],[121.551284611,29.8763904,121.550843862,29.8763904],[121.552940886,29.87154496,121.553021845,29.87127936],[121.553021845,29.87127936,121.553063741,29.8712928],[121.553063741,29.8712928,121.553318226,29.87140064],[121.553318226,29.87140064,121.553298976,29.87146592],[121.553298976,29.87146592,121.553380502,29.8714896],[121.553380502,29.8714896,121.553669805,29.87157728],[121.553669805,29.87157728,121.553701227,29.87146592],[121.553701227,29.87146592,121.553830592,29.87101184],[121.551054471,29.874712,121.55143549,29.8747232],[121.551054471,29.874712,121.549741849,29.8747232],[121.549741849,29.8747232,121.549268264,29.874712],[121.549268264,29.874712,121.549256375,29.87506432],[121.549256375,29.87506432,121.548868845,29.87506432],[121.549268264,29.874712,121.547859114,29.874712],[121.547859114,29.874712,121.547861096,29.87480608],[121.547861096,29.87480608,121.547711632,29.87481056],[121.547711632,29.87481056,121.54770597,29.874712],[121.54770597,29.874712,121.547218797,29.874712],[121.549741849,29.8747232,121.549751474,29.8744592],[121.549751474,29.8744592,121.549751474,29.87350144],[121.549751474,29.87350144,121.549751474,29.8724464],[121.549751474,29.87350144,121.54996463,29.87350144],[121.54996463,29.87350144,121.549978784,29.87316704],[121.549751474,29.8724464,121.549012647,29.8724464],[121.549012647,29.8724464,121.547686155,29.8724464],[121.549751474,29.8744592,121.549777234,29.87445888],[121.549777234,29.87445888,121.549878292,29.8744592],[121.549878292,29.8744592,121.550123718,29.8744592],[121.550123718,29.8744592,121.550196186,29.8744592],[121.550196186,29.8744592,121.550194204,29.87448704],[121.550194204,29.87448704,121.550280259,29.87448704],[121.550280259,29.87448704,121.55037424,29.87448704],[121.55037424,29.87448704,121.550376222,29.8744592],[121.550376222,29.8744592,121.550376222,29.87442656],[121.550376222,29.87442656,121.550407926,29.87442656],[121.550407926,29.87442656,121.550407926,29.87428768],[121.550407926,29.87428768,121.550376222,29.87428768],[121.550376222,29.87428768,121.550376222,29.87420704],[121.550376222,29.87420704,121.550376222,29.87417312],[121.550376222,29.87417312,121.550402831,29.87417088],[121.550402831,29.87417088,121.550402831,29.87399968],[121.549751474,29.8724464,121.549831867,29.8724464],[121.549831867,29.8724464,121.550099657,29.8724464],[121.550099657,29.8724464,121.550163066,29.8724128],[121.550163066,29.8724128,121.550183164,29.8724464],[121.550183164,29.8724464,121.550228456,29.87241632],[121.550163066,29.8724128,121.550413305,29.87224288],[121.550413305,29.87224288,121.550437083,29.87228288],[121.550437083,29.87228288,121.550658448,29.87226976],[121.550658448,29.87226976,121.550652503,29.87237504],[121.550652503,29.87237504,121.550709685,29.87237248],[121.550709685,29.87237248,121.55079857,29.87237248],[121.55079857,29.87237248,121.550892834,29.87237248],[121.550892834,29.87237248,121.550892834,29.8724048],[121.550892834,29.8724048,121.550975493,29.8724128],[121.550975493,29.8724128,121.550976625,29.87237248],[121.550976625,29.87237248,121.550976625,29.87226976],[121.550976625,29.87226976,121.550948034,29.87226976],[121.550948034,29.87226976,121.550948034,29.87216736],[121.550948034,29.87216736,121.550976625,29.87216736],[121.550976625,29.87216736,121.55106268,29.87216736],[121.550975493,29.8724128,121.551234224,29.8724048],[121.551234224,29.8724048,121.551329337,29.8724048],[121.551329337,29.8724048,121.551331602,29.87244864],[121.551331602,29.87244864,121.551474555,29.87245024],[121.551474555,29.87245024,121.551606468,29.87244864],[121.551474555,29.87245024,121.55147229,29.87250976],[121.55147229,29.87250976,121.551368968,29.87259776],[121.551368968,29.87259776,121.551368968,29.8727408],[121.551368968,29.8727408,121.551368968,29.87278848],[121.551368968,29.87278848,121.551411146,29.87279136],[121.549012647,29.8724464,121.549010665,29.87236768],[121.549010665,29.87236768,121.549010665,29.87199616],[121.549010665,29.87199616,121.549010665,29.87194784],[121.549010665,29.87194784,121.549151637,29.87195104],[121.549151637,29.87195104,121.549151637,29.871832],[121.549151637,29.871832,121.549172868,29.87183072],[121.549172868,29.87183072,121.549172868,29.87180416],[121.549172868,29.87180416,121.549227501,29.87180192],[121.549227501,29.87180192,121.549227501,29.87177472],[121.549227501,29.87177472,121.549267981,29.87177312],[121.554430712,29.87780416,121.554428165,29.87785728],[121.554428165,29.87785728,121.554428165,29.87804672],[121.554428165,29.87804672,121.554584988,29.87817408],[121.554584988,29.87817408,121.554580742,29.87825952],[121.554580742,29.87825952,121.554764175,29.87826272],[121.554764175,29.87826272,121.555144629,29.87826272],[121.555144629,29.87826272,121.555144629,29.87837504],[121.554764175,29.87826272,121.554768421,29.87818688],[121.554768421,29.87818688,121.554881085,29.87819104],[121.556096895,29.87252288,121.556177854,29.87252672],[121.556177854,29.87252672,121.556372044,29.87252672],[121.556372044,29.87252672,121.556374026,29.87241344],[121.556374026,29.87241344,121.556490653,29.87240928],[121.556096895,29.87252288,121.555791173,29.87252672],[121.555791173,29.87252672,121.555785512,29.87241344],[121.555785512,29.87241344,121.555545181,29.87241344],[121.555545181,29.87241344,121.555404492,29.87252672],[121.555404492,29.87252672,121.555398831,29.8726512],[121.555404492,29.87252672,121.555071312,29.87252672],[121.555071312,29.87252672,121.555080654,29.8726512],[121.556177854,29.87252672,121.556169362,29.8729088],[121.556096895,29.87252288,121.556097744,29.87205184],[121.556097744,29.87205184,121.556159455,29.87205184],[121.556159455,29.87205184,121.556391576,29.87205184],[121.556391576,29.87205184,121.556490653,29.87205184],[121.556490653,29.87205184,121.556631058,29.87212704],[121.556631058,29.87212704,121.556749384,29.87213024],[121.556749384,29.87213024,121.556749384,29.87202912],[121.556749384,29.87202912,121.557246748,29.87199904],[121.557246748,29.87199904,121.557492457,29.87199904],[121.557246748,29.87199904,121.557246748,29.87190176],[121.557246748,29.87190176,121.557359412,29.87189184],[121.552764813,29.87684192,121.552784628,29.8769264],[121.552415781,29.87720288,121.5526697,29.8771968],[121.5526697,29.8771968,121.552956455,29.8771968],[121.552956455,29.8771968,121.553542704,29.87706656],[121.553542704,29.87706656,121.553548932,29.87700736],[121.553548932,29.87700736,121.553746519,29.87700736],[121.553746519,29.87700736,121.553959958,29.87706656],[121.553959958,29.87706656,121.55395005,29.87712704],[121.55395005,29.87712704,121.554039502,29.87712992],[121.553959958,29.87706656,121.554215858,29.87706656],[121.554215858,29.87706656,121.554551019,29.87706656],[121.554551019,29.87706656,121.554549038,29.87710688],[121.554549038,29.87710688,121.554688311,29.87710944],[121.554688311,29.87710944,121.554689726,29.87706656],[121.554689726,29.87706656,121.554891842,29.87706656],[121.554891842,29.87706656,121.554895522,29.87696864],[121.554895522,29.87696864,121.554895522,29.87671136],[121.554895522,29.87671136,121.554983559,29.87658304],[121.554983559,29.87658304,121.555122832,29.87658304],[121.555122832,29.87658304,121.555125097,29.8765104],[121.555125097,29.8765104,121.555240591,29.87651456],[121.555122832,29.87658304,121.555394584,29.87658304],[121.554891842,29.87706656,121.555404492,29.87706656],[121.555404492,29.87706656,121.555551974,29.87706656],[121.555551974,29.87706656,121.55604396,29.87706656],[121.55604396,29.87706656,121.556048489,29.87700736],[121.556048489,29.87700736,121.556369213,29.87700736],[121.556369213,29.87700736,121.556369213,29.8769264],[121.556369213,29.8769264,121.556287688,29.87683744],[121.544844926,29.8771152,121.544852286,29.87692096],[121.544852286,29.87692096,121.544932396,29.87694048],[121.544932396,29.87694048,121.545066574,29.87694048],[121.545066574,29.87694048,121.545136211,29.87694048],[121.545136211,29.87694048,121.54521802,29.87694048],[121.544852286,29.87692096,121.544852286,29.876416],[121.544852286,29.876416,121.544852286,29.87573312],[121.544852286,29.87573312,121.544852286,29.87497824],[121.544852286,29.87497824,121.544900692,29.874976],[121.544900692,29.874976,121.545007978,29.87497824],[121.545007978,29.87497824,121.545333797,29.87497824],[121.545333797,29.87497824,121.545336628,29.8750096],[121.545336628,29.8750096,121.545402585,29.87500896],[121.545402585,29.87500896,121.545443065,29.87501088],[121.545443065,29.87501088,121.545552049,29.8750096],[121.545552049,29.8750096,121.545556861,29.87497824],[121.545556861,29.87497824,121.545587716,29.87497824],[121.545587716,29.87497824,121.545587716,29.87481504],[121.545587716,29.87481504,121.545552049,29.87481376],[121.545552049,29.87481376,121.545552049,29.87469792],[121.545552049,29.87469792,121.545587716,29.87469472],[121.545587716,29.87469472,121.545587716,29.87444512],[121.544852286,29.87497824,121.544811523,29.87497824],[121.544811523,29.87497824,121.544811523,29.87483008],[121.544811523,29.87497824,121.544707351,29.874976],[121.544707351,29.874976,121.544707351,29.87461664],[121.544707351,29.87461664,121.544707351,29.87443424],[121.544707351,29.87443424,121.544707351,29.87436928],[121.544707351,29.87436928,121.544764249,29.87437056],[121.544707351,29.87461664,121.544541469,29.87461312],[121.544541469,29.87461312,121.544538355,29.87457824],[121.544538355,29.87457824,121.544496743,29.87457824],[121.544707351,29.874976,121.544604029,29.87497824],[121.544604029,29.87497824,121.544292646,29.874976],[121.544292646,29.874976,121.544292646,29.87501056],[121.544292646,29.87501056,121.54425528,29.87500896],[121.54425528,29.87500896,121.544254714,29.87499104],[121.544254714,29.87499104,121.544216781,29.87499008],[121.544216781,29.87499008,121.544215932,29.874976],[121.544215932,29.874976,121.54417064,29.874976],[121.54417064,29.874976,121.543785374,29.87497824],[121.543785374,29.87497824,121.543431247,29.87497824],[121.544604029,29.87497824,121.544604312,29.87506624],[121.544707351,29.87436928,121.544717259,29.87419968],[121.544717259,29.87419968,121.544774723,29.87419968],[121.543431247,29.87497824,121.54290048,29.87497824],[121.54290048,29.87497824,121.54288576,29.8755104],[121.54288576,29.8755104,121.54290048,29.87582208],[121.54290048,29.87582208,121.54288576,29.876416],[121.54288576,29.876416,121.54313147,29.876416],[121.54313147,29.876416,121.543121562,29.8766176],[121.543121562,29.8766176,121.543549289,29.87660096],[121.543549289,29.87660096,121.543549289,29.876416],[121.543549289,29.876416,121.543967109,29.876416],[121.54288576,29.876416,121.54290048,29.87673376],[121.54290048,29.87673376,121.54313147,29.8771152],[121.54313147,29.8771152,121.54313147,29.87794208],[121.54313147,29.87794208,121.54313147,29.87819232],[121.54313147,29.87794208,121.542654771,29.87794208],[121.542654771,29.87794208,121.541519072,29.87794208],[121.541519072,29.87794208,121.541273362,29.87794208],[121.541273362,29.87794208,121.541273362,29.8782368],[121.541273362,29.8782368,121.540845635,29.8782368],[121.540845635,29.8782368,121.540845635,29.87726304],[121.540845635,29.87726304,121.540845635,29.87707168],[121.540845635,29.87707168,121.540845635,29.8766176],[121.540845635,29.8766176,121.541273362,29.8766176],[121.541273362,29.8766176,121.541691182,29.8766176],[121.54290048,29.87497824,121.541448869,29.87497824],[121.541448869,29.87497824,121.541448869,29.87443424],[121.541448869,29.87443424,121.541448869,29.87330336],[121.541448869,29.87330336,121.541448869,29.8727408],[121.541448869,29.8727408,121.541932079,29.8727408],[121.541932079,29.8727408,121.541909999,29.87236768],[121.541909999,29.87236768,121.542356692,29.87236768],[121.542356692,29.87236768,121.542356692,29.87199616],[121.542356692,29.87199616,121.542608063,29.87199616],[121.541448869,29.87497824,121.541119369,29.87497824],[121.541119369,29.87497824,121.540845635,29.87497824],[121.540845635,29.87497824,121.540845635,29.8747984],[121.540845635,29.8747984,121.540197109,29.87480384],[121.540197109,29.87480384,121.540211546,29.87497824],[121.540211546,29.87497824,121.539552829,29.87497824],[121.541119369,29.87497824,121.541097289,29.8755104],[121.541097289,29.8755104,121.541119369,29.87608128],[121.541448869,29.87330336,121.542211758,29.87330336],[121.542211758,29.87330336,121.543016824,29.87330336],[121.543016824,29.87330336,121.543644969,29.87308128],[121.543644969,29.87308128,121.543967109,29.8730656],[121.543967109,29.8730656,121.544436165,29.8730656],[121.544436165,29.8730656,121.544423427,29.87336416],[121.544423427,29.87336416,121.544774723,29.87336416],[121.544436165,29.8730656,121.545007978,29.87308128],[121.545007978,29.87308128,121.545020433,29.8724464],[121.545020433,29.8724464,121.545365785,29.8724464],[121.544216781,29.87713632,121.544844926,29.8771152],[121.544844926,29.8771152,121.544852286,29.87752288],[121.544852286,29.87752288,121.545287939,29.87794208],[121.545287939,29.87794208,121.545767186,29.87794208],[121.545767186,29.87794208,121.546740683,29.87794208],[121.546740683,29.87794208,121.546827021,29.87837504],[121.546827021,29.87837504,121.547361184,29.87837504],[121.556369213,29.87700736,121.556879599,29.87700736],[121.556879599,29.87700736,121.557575964,29.87700736],[121.557575964,29.87700736,121.557932923,29.87700736],[121.556879599,29.87700736,121.556879599,29.87671136],[121.556879599,29.87671136,121.556879599,29.87638816],[121.556879599,29.87638816,121.557083696,29.8765104],[121.557083696,29.8765104,121.557575964,29.8765104],[121.557575964,29.8765104,121.557575964,29.87638816],[121.557575964,29.87638816,121.557855643,29.87638816],[121.542211758,29.87330336,121.542201284,29.87359136],[121.542201284,29.87359136,121.542356692,29.8738704],[121.542356692,29.8738704,121.54280565,29.8738816],[121.54280565,29.8738816,121.543374915,29.8738816],[121.542356692,29.8738704,121.542356692,29.87403328],[121.542356692,29.87403328,121.542356692,29.87423712],[121.542356692,29.87423712,121.542511818,29.87423712],[121.541448869,29.87443424,121.541258925,29.87443424],[121.541258925,29.87443424,121.541252415,29.87423712],[121.539552829,29.87497824,121.539540657,29.875128],[121.539540657,29.875128,121.539235218,29.875128],[121.539235218,29.875128,121.53900989,29.875128],[121.539552829,29.87497824,121.539339673,29.87497824],[121.539339673,29.87497824,121.53913869,29.87497824],[121.539552829,29.87497824,121.539552829,29.87461312],[121.539552829,29.87461312,121.539552829,29.8743088],[121.541448869,29.87330336,121.541298273,29.87330336],[121.541298273,29.87330336,121.540933105,29.87330336],[121.540933105,29.87330336,121.540806005,29.87330336],[121.540806005,29.87330336,121.54056256,29.87330336],[121.54056256,29.87330336,121.540554633,29.87317536],[121.540554633,29.87317536,121.540424136,29.87317536],[121.540424136,29.87317536,121.540397527,29.87330336],[121.540397527,29.87330336,121.540061516,29.87330336],[121.540933105,29.87330336,121.540933105,29.8734272],[121.540933105,29.8734272,121.540813931,29.8734272],[121.554240202,29.87147648,121.554395894,29.87147712],[121.554395894,29.87147712,121.554399291,29.87154496],[121.554399291,29.87154496,121.554494121,29.87154496],[121.554494121,29.87154496,121.554600841,29.87147712],[121.554600841,29.87147712,121.554758231,29.87147712],[121.554758231,29.87147712,121.555005639,29.87147712],[121.555005639,29.87147712,121.555000543,29.87131616],[121.555000543,29.87131616,121.555005639,29.87112448],[121.549135502,29.87717888,121.54912248,29.87673376],[121.54912248,29.87673376,121.549422257,29.87673376],[121.549422257,29.87673376,121.549412066,29.8763904],[121.556328168,29.87785184,121.556443945,29.87785728],[121.556443945,29.87785728,121.556574443,29.87785984],[121.556097744,29.87205184,121.556097744,29.87167648],[121.556097744,29.87167648,121.556097744,29.87130496],[121.556097744,29.87130496,121.556097744,29.87097312],[121.541448869,29.8727408,121.541448869,29.87194784],[121.541448869,29.87194784,121.541448869,29.87127936],[121.541448869,29.87127936,121.541119369,29.87127936],[121.541119369,29.87127936,121.541119369,29.87089888],[121.542608063,29.87199616,121.54290048,29.87199616],[121.54290048,29.87199616,121.54290048,29.871832],[121.54290048,29.871832,121.543203654,29.871832],[121.543203654,29.871832,121.543203654,29.87199616],[121.543203654,29.87199616,121.543752821,29.87199616],[121.543752821,29.87199616,121.544292646,29.87199616],[121.543752821,29.87199616,121.543746027,29.87220192],[121.543746027,29.87220192,121.544000795,29.87219456],[121.555785512,29.87241344,121.555791173,29.87224288],[121.555791173,29.87224288,121.555704552,29.87207296],[121.555704552,29.87207296,121.555704552,29.87185728],[121.540845635,29.87726304,121.540656258,29.87725632],[121.540656258,29.87725632,121.540655974,29.87706944],[121.539540657,29.875128,121.539552829,29.8755104],[121.539552829,29.8755104,121.539540657,29.87587968],[121.547729182,29.87715904,121.547729182,29.87688128],[121.547729182,29.87688128,121.547793158,29.87688128],[121.547793158,29.87688128,121.547801084,29.87665952],[121.547801084,29.87665952,121.547793158,29.876312],[121.547686155,29.8724464,121.547279092,29.8724464],[121.547686155,29.8724464,121.547675964,29.87226976],[121.547675964,29.87226976,121.547686155,29.87194784],[121.547686155,29.87194784,121.547454316,29.87194784]],"segments":[{"pipeId":"P-18","zoneId":3,"fromNode":"NC03-TB","toNode":"NC03-NO","diameterMm":100,"lengthM":179,"avgFlow":169.12,"avgPress":0.449,"from":[121.552263,29.867203],"to":[121.553919,29.866481]},{"pipeId":"P-15","zoneId":3,"fromNode":"NC03-IN","toNode":"NC03-TB","diameterMm":200,"lengthM":216,"avgFlow":221.975,"avgPress":0.4915,"from":[121.5504,29.868285],"to":[121.552263,29.867203]},{"pipeId":"P-14","zoneId":3,"fromNode":"NC03-IN","toNode":"NC03-TA","diameterMm":200,"lengthM":216,"avgFlow":170.605,"avgPress":0.48,"from":[121.5504,29.868285],"to":[121.552263,29.869368]},{"pipeId":"P-17","zoneId":3,"fromNode":"NC03-TA","toNode":"NC03-PB","diameterMm":100,"lengthM":179,"avgFlow":66.38,"avgPress":0.3875,"from":[121.552263,29.869368],"to":[121.553919,29.870089]},{"pipeId":"P-16","zoneId":3,"fromNode":"NC03-IN","toNode":"NC03-PA","diameterMm":150,"lengthM":180,"avgFlow":274.83,"avgPress":0.477,"from":[121.5504,29.868285],"to":[121.548537,29.868285]},{"pipeId":"P-2","zoneId":1,"fromNode":"DC01-IN","toNode":"DC01-TA","diameterMm":200,"lengthM":216,"avgFlow":114.6,"avgPress":0.466,"from":[121.557645,29.8746],"to":[121.559507,29.875683]},{"pipeId":"P-4","zoneId":1,"fromNode":"DC01-IN","toNode":"DC01-PA","diameterMm":150,"lengthM":180,"avgFlow":180.13,"avgPress":0.4095,"from":[121.557645,29.8746],"to":[121.555782,29.8746]},{"pipeId":"P-3","zoneId":1,"fromNode":"DC01-IN","toNode":"DC01-TB","diameterMm":200,"lengthM":216,"avgFlow":141.17,"avgPress":0.5095,"from":[121.557645,29.8746],"to":[121.559507,29.873517]},{"pipeId":"P-6","zoneId":1,"fromNode":"DC01-TB","toNode":"DC01-NO","diameterMm":100,"lengthM":179,"avgFlow":102.21,"avgPress":0.539,"from":[121.559507,29.873517],"to":[121.561163,29.872796]},{"pipeId":"P-11","zoneId":2,"fromNode":"XC02-TA","toNode":"XC02-PB","diameterMm":100,"lengthM":179,"avgFlow":152.73,"avgPress":0.529,"from":[121.545018,29.875683],"to":[121.546674,29.876404]},{"pipeId":"P-5","zoneId":1,"fromNode":"DC01-TA","toNode":"DC01-PB","diameterMm":100,"lengthM":179,"avgFlow":49.07,"avgPress":0.44,"from":[121.559507,29.875683],"to":[121.561163,29.876404]},{"pipeId":"P-10","zoneId":2,"fromNode":"XC02-IN","toNode":"XC02-PA","diameterMm":150,"lengthM":180,"avgFlow":372.35,"avgPress":0.451,"from":[121.543155,29.8746],"to":[121.541293,29.8746]},{"pipeId":"P-8","zoneId":2,"fromNode":"XC02-IN","toNode":"XC02-TA","diameterMm":200,"lengthM":216,"avgFlow":262.54,"avgPress":0.5045,"from":[121.543155,29.8746],"to":[121.545018,29.875683]},{"pipeId":"P-12","zoneId":2,"fromNode":"XC02-TB","toNode":"XC02-NO","diameterMm":100,"lengthM":179,"avgFlow":148.94,"avgPress":0.376,"from":[121.545018,29.873517],"to":[121.546674,29.872796]},{"pipeId":"P-9","zoneId":2,"fromNode":"XC02-IN","toNode":"XC02-TB","diameterMm":200,"lengthM":216,"avgFlow":260.645,"avgPress":0.4405,"from":[121.543155,29.8746],"to":[121.545018,29.873517]}],"devices":[{"deviceId":"DC01-IN","deviceName":"鄞州-进水表","zoneId":1,"deviceType":4,"avgFlow":180.13,"avgPress":0.48,"noiseDb":null,"noiseFreq":null,"isAbnormal":false,"abnormalType":"NONE","dataSource":2,"lng":121.557645,"lat":29.8746},{"deviceId":"DC01-NO","deviceName":"鄞州-噪声仪","zoneId":1,"deviceType":2,"avgFlow":null,"avgPress":null,"noiseDb":64.9,"noiseFreq":151.8,"isAbnormal":false,"abnormalType":"NONE","dataSource":1,"lng":121.561163,"lat":29.872796},{"deviceId":"DC01-PA","deviceName":"鄞州-压力A","zoneId":1,"deviceType":1,"avgFlow":null,"avgPress":0.339,"noiseDb":null,"noiseFreq":null,"isAbnormal":false,"abnormalType":"NONE","dataSource":1,"lng":121.555782,"lat":29.8746},{"deviceId":"DC01-PB","deviceName":"鄞州-压力B","zoneId":1,"deviceType":1,"avgFlow":null,"avgPress":0.428,"noiseDb":null,"noiseFreq":null,"isAbnormal":false,"abnormalType":"NONE","dataSource":1,"lng":121.561163,"lat":29.876404},{"deviceId":"DC01-TA","deviceName":"鄞州-末梢表A","zoneId":1,"deviceType":4,"avgFlow":49.07,"avgPress":0.452,"noiseDb":null,"noiseFreq":null,"isAbnormal":false,"abnormalType":"NONE","dataSource":2,"lng":121.559507,"lat":29.875683},{"deviceId":"DC01-TB","deviceName":"鄞州-末梢表B","zoneId":1,"deviceType":4,"avgFlow":102.21,"avgPress":0.539,"noiseDb":null,"noiseFreq":null,"isAbnormal":false,"abnormalType":"NONE","dataSource":2,"lng":121.559507,"lat":29.873517},{"deviceId":"NC03-IN","deviceName":"江北-进水表","zoneId":3,"deviceType":4,"avgFlow":274.83,"avgPress":0.534,"noiseDb":null,"noiseFreq":null,"isAbnormal":false,"abnormalType":"NONE","dataSource":2,"lng":121.5504,"lat":29.868285},{"deviceId":"NC03-NO","deviceName":"江北-噪声仪","zoneId":3,"deviceType":2,"avgFlow":null,"avgPress":null,"noiseDb":68.1,"noiseFreq":276.8,"isAbnormal":false,"abnormalType":"NONE","dataSource":1,"lng":121.553919,"lat":29.866481},{"deviceId":"NC03-PA","deviceName":"江北-压力A","zoneId":3,"deviceType":1,"avgFlow":null,"avgPress":0.42,"noiseDb":null,"noiseFreq":null,"isAbnormal":false,"abnormalType":"NONE","dataSource":1,"lng":121.548537,"lat":29.868285},{"deviceId":"NC03-PB","deviceName":"江北-压力B","zoneId":3,"deviceType":1,"avgFlow":null,"avgPress":0.349,"noiseDb":null,"noiseFreq":null,"isAbnormal":false,"abnormalType":"NONE","dataSource":1,"lng":121.553919,"lat":29.870089},{"deviceId":"NC03-TA","deviceName":"江北-末梢表A","zoneId":3,"deviceType":4,"avgFlow":66.38,"avgPress":0.426,"noiseDb":null,"noiseFreq":null,"isAbnormal":false,"abnormalType":"NONE","dataSource":2,"lng":121.552263,"lat":29.869368},{"deviceId":"NC03-TB","deviceName":"江北-末梢表B","zoneId":3,"deviceType":4,"avgFlow":169.12,"avgPress":0.449,"noiseDb":null,"noiseFreq":null,"isAbnormal":false,"abnormalType":"NONE","dataSource":2,"lng":121.552263,"lat":29.867203},{"deviceId":"XC02-IN","deviceName":"海曙-进水表","zoneId":2,"deviceType":4,"avgFlow":372.35,"avgPress":0.505,"noiseDb":null,"noiseFreq":null,"isAbnormal":false,"abnormalType":"NONE","dataSource":2,"lng":121.543155,"lat":29.8746},{"deviceId":"XC02-NO","deviceName":"海曙-噪声仪","zoneId":2,"deviceType":2,"avgFlow":null,"avgPress":null,"noiseDb":42.5,"noiseFreq":189.5,"isAbnormal":false,"abnormalType":"NONE","dataSource":1,"lng":121.546674,"lat":29.872796},{"deviceId":"XC02-PA","deviceName":"海曙-压力A","zoneId":2,"deviceType":1,"avgFlow":null,"avgPress":0.397,"noiseDb":null,"noiseFreq":null,"isAbnormal":false,"abnormalType":"NONE","dataSource":1,"lng":121.541293,"lat":29.8746},{"deviceId":"XC02-PB","deviceName":"海曙-压力B","zoneId":2,"deviceType":1,"avgFlow":null,"avgPress":0.554,"noiseDb":null,"noiseFreq":null,"isAbnormal":false,"abnormalType":"NONE","dataSource":1,"lng":121.546674,"lat":29.876404},{"deviceId":"XC02-TA","deviceName":"海曙-末梢表A","zoneId":2,"deviceType":4,"avgFlow":152.73,"avgPress":0.504,"noiseDb":null,"noiseFreq":null,"isAbnormal":false,"abnormalType":"NONE","dataSource":2,"lng":121.545018,"lat":29.875683},{"deviceId":"XC02-TB","deviceName":"海曙-末梢表B","zoneId":2,"deviceType":4,"avgFlow":148.94,"avgPress":0.376,"noiseDb":null,"noiseFreq":null,"isAbnormal":false,"abnormalType":"NONE","dataSource":2,"lng":121.545018,"lat":29.873517}],"balance":[{"zoneId":1,"zoneName":"鄞州区DMA","period":"DAY","balanceRate":12.9734,"isOverLimit":true,"statusLabel":"损耗超标","totalInflow":135648.82,"totalTerminal":118050.51},{"zoneId":2,"zoneName":"海曙区DMA","period":"DAY","balanceRate":12.8616,"isOverLimit":true,"statusLabel":"损耗超标","totalInflow":130749.61,"totalTerminal":113933.08},{"zoneId":3,"zoneName":"江北区DMA","period":"DAY","balanceRate":12.5179,"isOverLimit":true,"statusLabel":"损耗超标","totalInflow":134090.99,"totalTerminal":117305.62},{"zoneId":4,"zoneName":"鄞州DMA","period":"DAY","balanceRate":null,"isOverLimit":false,"statusLabel":"无进水数据","totalInflow":0,"totalTerminal":0},{"zoneId":5,"zoneName":"海曙DMA","period":"DAY","balanceRate":null,"isOverLimit":false,"statusLabel":"无进水数据","totalInflow":0,"totalTerminal":0},{"zoneId":6,"zoneName":"段塘DMA","period":"DAY","balanceRate":null,"isOverLimit":false,"statusLabel":"无进水数据","totalInflow":0,"totalTerminal":0}],"leaks":[{"leakId":"LEAK-1-DC01-NO","zoneId":1,"zoneName":"鄞州区DMA","lng":121.561163,"lat":29.872796,"errorRadiusM":1.9,"confidence":0.9,"pipeSegment":"DC01-NO 邻近管段"},{"leakId":"LEAK-2-XC02-NO","zoneId":2,"zoneName":"海曙区DMA","lng":121.546674,"lat":29.872796,"errorRadiusM":1.9,"confidence":0.71,"pipeSegment":"XC02-NO 邻近管段"},{"leakId":"LEAK-3-NC03-NO","zoneId":3,"zoneName":"江北区DMA","lng":121.553919,"lat":29.866481,"errorRadiusM":1.9,"confidence":0.93,"pipeSegment":"NC03-NO 邻近管段"}],"generatedAt":"2026-09-15"};
+
+const CENTER = GIS.center;            // WGS84 [lng, lat]
+const PIPES  = GIS.pipes;             // 503 段历史管网（已换算到宁波）
+let SEGS, DEVS, LEAKS, BAL;           // 由 loadData() 运行时填充；实时失败回退 GIS.*
+
+/* ═══════════ WGS84 → GCJ-02（高德瓦片纠偏，必做） ═══════════ */
+const PI = Math.PI, GCJ_A = 6378245.0, GCJ_EE = 0.00669342162296594323;
+function outOfChina(lng, lat) {
+  return lng < 72.004 || lng > 137.8347 || lat < 0.8293 || lat > 55.8271;
+}
+function tLat(x, y) {
+  let r = -100 + 2*x + 3*y + 0.2*y*y + 0.1*x*y + 0.2*Math.sqrt(Math.abs(x));
+  r += (20*Math.sin(6*x*PI) + 20*Math.sin(2*x*PI)) * 2/3;
+  r += (20*Math.sin(y*PI) + 40*Math.sin(y/3*PI)) * 2/3;
+  r += (160*Math.sin(y/12*PI) + 320*Math.sin(y*PI/30)) * 2/3;
+  return r;
+}
+function tLng(x, y) {
+  let r = 300 + x + 2*y + 0.1*x*x + 0.1*x*y + 0.1*Math.sqrt(Math.abs(x));
+  r += (20*Math.sin(6*x*PI) + 20*Math.sin(2*x*PI)) * 2/3;
+  r += (20*Math.sin(x*PI) + 40*Math.sin(x/3*PI)) * 2/3;
+  r += (150*Math.sin(x/12*PI) + 300*Math.sin(x/30*PI)) * 2/3;
+  return r;
+}
+function gcj(lng, lat) {
+  if (outOfChina(lng, lat)) return [lng, lat];
+  let dLat = tLat(lng - 105, lat - 35), dLng = tLng(lng - 105, lat - 35);
+  const rad = lat / 180 * PI;
+  let m = Math.sin(rad); m = 1 - GCJ_EE * m * m;
+  const sm = Math.sqrt(m);
+  dLat = (dLat * 180) / ((GCJ_A * (1 - GCJ_EE)) / (m * sm) * PI);
+  dLng = (dLng * 180) / (GCJ_A / sm * Math.cos(rad) * PI);
+  return [lng + dLng, lat + dLat];
+}
+/* ⚠ Leaflet 的坐标顺序是 [lat, lng]，而数据源与 geo.ts 都是 [lng, lat]，
+   在这里统一翻转一次，后面所有 G() 的返回值就能直接喂给 Leaflet。 */
+const G = (lng, lat) => { const g = gcj(lng, lat); return [g[1], g[0]]; };
+
+/* ═══════════ 设备坐标算法（复刻 geo.ts resolveDeviceCoordinate）═══════════
+   数据库 pipe_device 不存经纬度，网站按「分区中心 + 分区内固定管点偏移」生成确定性坐标。
+   这里逐字复刻，保证手机端/网站/3D 大屏落点一致。 */
+const DEMO_CENTER = [121.5504, 29.8746];
+const DEG_PER_M_LNG = 1 / 96624;
+const DEG_PER_M_LAT = 1 / 110850;
+const ZONE_OFFSET_M = { 1: [700, 0], 2: [-700, 0], 3: [0, -700] };
+const NODE_OFFSET_M = { IN: [0, 0], TA: [180, 120], TB: [180, -120], PA: [-180, 0], PB: [340, 200], NO: [340, -200] };
+function hash01(input) {
+  let h = 0;
+  for (let i = 0; i < input.length; i++) { h = (h << 5) - h + input.charCodeAt(i); h |= 0; }
+  return Math.abs(h % 10000) / 10000;
+}
+function nodeOffset(id) {
+  const dash = id.lastIndexOf('-');
+  const suf = (dash >= 0 ? id.slice(dash + 1) : id).trim().toUpperCase();
+  const k = NODE_OFFSET_M[suf];
+  if (k) return k;
+  const a = hash01(id) * 2 * Math.PI;
+  const r = 120 + hash01(id.split('').reverse().join('')) * 80;
+  return [Math.cos(a) * r, Math.sin(a) * r];
+}
+function applyOffset(zoneId, ox, oy) {
+  const z = ZONE_OFFSET_M[zoneId] ?? [Math.cos((zoneId % 8) * (Math.PI / 4)) * 700, Math.sin((zoneId % 8) * (Math.PI / 4)) * 700];
+  const eM = z[0] + ox, nM = z[1] + oy;
+  return [DEMO_CENTER[0] + eM * DEG_PER_M_LNG, DEMO_CENTER[1] + nM * DEG_PER_M_LAT];
+}
+function resolveDeviceCoordinate(zoneId, id) {
+  const o = nodeOffset(id);
+  return applyOffset(zoneId, o[0], o[1]);
+}
+
+/* ═══════════ 坐标吸附（复刻 geo.ts nearestPipePoint） ═══════════ */
+const COS_LAT = Math.cos(CENTER[1] * PI / 180);
+function projSeg(px, py, ax, ay, bx, by) {
+  const abx = (bx - ax) * COS_LAT, aby = by - ay;
+  const apx = (px - ax) * COS_LAT, apy = py - ay;
+  const ab2 = abx * abx + aby * aby;
+  if (ab2 === 0) return [ax, ay];
+  let t = (apx * abx + apy * aby) / ab2;
+  t = Math.max(0, Math.min(1, t));
+  return [ax + t * (bx - ax), ay + t * (by - ay)];
+}
+/**
+ * 吸附到历史管网最近点 —— **与网站 geo.ts nearestPipePoint 逐行同逻辑：无距离上限**。
+ *
+ * ⚠ 2026-09-16 修正：此前这里加了 SNAP_MAX_M=350 的位移上限（担心江北 DMA
+ * 被拉到南边缘重叠、手机上无法点选），但网站端没有这个上限 —— 结果江北
+ * 全部端点在两边相差 401~459 米，整个网络落到不同街区（用户截图对质实锤）。
+ * 与网站一致优先，上限取消；江北重叠是网站自身也存在的表现，不算 bug。
+ *
+ * 历史管网只覆盖「中心 东797 / 西1101 / 北468 / 南442 米」，
+ * 江北 DMA 逻辑中心在南 700~900 米处，吸附后整体上移到南边缘 —— 与网站一致。
+ */
+function nearestPipe(lng, lat) {
+  if (!PIPES.length) return [lng, lat];
+  let best = [lng, lat], bestD = Infinity;
+  for (const s of PIPES) {
+    const p = projSeg(lng, lat, s[0], s[1], s[2], s[3]);
+    const dx = (p[0] - lng) * COS_LAT, dy = p[1] - lat;
+    const d = dx * dx + dy * dy;
+    if (d < bestD) { bestD = d; best = p; }
+  }
+  return best;
+}
+
+/* ═══════════ 视觉规格（对齐 OlMapView.vue） ═══════════ */
+function pressureColor(p) {
+  const t = Math.min(1, Math.max(0, (p ?? 0) / 1.6));
+  if (t < 0.33) return '#313695';
+  if (t < 0.66) return '#fdae61';
+  return '#d73027';
+}
+function flowWidth(f) { return Math.min(8, Math.max(2, 2 + (f ?? 0) / 50)); }
+const DEV_COLOR = { 1: '#185fa5', 2: '#722ed1', 3: '#d97706', 4: '#16a34a' };
+const DEV_NAME  = { 1: '压力计', 2: '噪声仪', 3: '阀门', 4: '流量计' };
+
+/* ═══════════ 状态 ═══════════ */
+const layers = { pressure: true, flow: true, heat: true, leak: true, emergency: true };
+const devFilter = { 1: true, 2: true, 3: true, 4: true };
+let baseMode = 'vec';
+const maps = [];
+const groups = [];   // 每张地图的图层组
+
+/* ═══════════ 地图构建 ═══════════ */
+const AMAP_VEC = 'https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}';
+const AMAP_IMG = 'https://webst0{s}.is.autonavi.com/appmaptile?style=6&x={x}&y={y}&z={z}';
+let tileErrShown = false;
+
+function tileOpts() {
+  return { subdomains: '1234', maxZoom: 18, minZoom: 10, detectRetina: false };
+}
+
+/* ═══════════ v2 网站对齐渲染（与 OlMapView.vue 同语义） ═══════════
+   1. 热力图：leaflet.heat 画布渐变（radius 28 / blur 32 / 同梯度），
+      替换旧版"420m 同心圆"——那是与网站观感差异最大的根源。
+   2. 设备点：加压力/类型文字标注（网站设备圆点内有 0.92 这类数字）。
+   3. 漏点误差圆：真实 errorRadiusM（米），不再 ×16 夸大。
+   4. 底网：rgba(100,116,139,.32) / 宽 1，与网站 baseNetLayer 一致。
+   5. SNAP_ON 开关：演示"吸附前(逻辑坐标) vs 吸附后(与网站同点位)"。 */
+let SNAP_ON = true;
+const ZONE_OFF = { 1: [700, 0], 2: [-700, 0], 3: [0, -700] };
+
+function devLabel(d) {
+  if (layers.pressure && d.avgPress != null) return d.avgPress.toFixed(2);
+  return (DEV_NAME[d.deviceType] || '设').charAt(0);
+}
+function labIcon(d) {
+  return L.divIcon({ className: '', html: '<div class="dev-lab">' + devLabel(d) + '</div>', iconSize: [36, 12], iconAnchor: [18, 6] });
+}
+
+function drawNet(map, g, snap) {
+  g.base.clearLayers(); g.heat.clearLayers(); g.pipe.clearLayers(); g.dev.clearLayers(); g.leak.clearLayers();
+  const S = c => { const q = snap ? nearestPipe(c[0], c[1]) : c; return q || c; };
+
+  // ── 底网（503 段历史管网，样式 = 网站 baseNetLayer）──
+  const baseLines = [];
+  for (const s of PIPES) baseLines.push([G(s[0], s[1]), G(s[2], s[3])]);
+  L.polyline(baseLines, { pane: 'baseP', color: '#64748b', weight: 1, opacity: 0.32, interactive: false }).addTo(g.base);
+
+  // ── 漏损热力（leaflet.heat：与网站 OL Heatmap 同参数同梯度）──
+  const rates = BAL.filter(b => b.balanceRate != null).map(b => b.balanceRate);
+  const rMin = rates.length ? Math.min(...rates) : 0;
+  const rMax = rates.length ? Math.max(...rates) : 1;
+  const span = rMax - rMin;
+  const pts = BAL.filter(b => b.balanceRate != null).map(b => {
+    let w = span > 0.5 ? (b.balanceRate - rMin) / span : (b.isOverLimit ? 1 : 0.45);
+    if (b.isOverLimit) w = Math.min(1, w + 0.2);
+    w = Math.max(0.08, Math.min(1, w));
+    const zc = ZONE_OFF[b.zoneId]; if (!zc) return null;
+    const raw = [CENTER[0] + zc[0] / 96624, CENTER[1] + zc[1] / 110850];
+    const q = G(...S(raw));
+    return [q[0], q[1], w];
+  }).filter(Boolean);
+  if (pts.length && L.heatLayer) {
+    L.heatLayer(pts, {
+      radius: 28, blur: 32, maxZoom: 17, minOpacity: 0.25,
+      gradient: { 0.2: '#00bfff', 0.4: '#00ff80', 0.6: '#ffff00', 0.8: '#ff4500', 1: '#ff0000' },
+    }).addTo(g.heat);
+  }
+
+  // ── 15 条业务管段（端点吸附 + 压力着色 + 流量线宽，与网站一致）──
+  map.__segs = SEGS.map(seg => {
+    const f = S(seg.from), t = S(seg.to);
+    const line = L.polyline([G(f[0], f[1]), G(t[0], t[1])], {
+      pane: 'pipeP', color: '#69b1ff', weight: 3, lineCap: 'round', opacity: 0.95,
+    });
+    line.addTo(g.pipe);
+    return { seg, line };
+  });
+
+  // ── 18 台设备（吸附 + 压力描边 + 文字标注）──
+  map.__devs = DEVS.map(d => {
+    const p = G(...S([d.lng, d.lat]));
+    const r = d.deviceType === 2 ? 6.5 : 7;
+    const m = L.circleMarker(p, {
+      pane: 'devP', radius: r,
+      fillColor: DEV_COLOR[d.deviceType] || '#64748b',
+      fillOpacity: 1,
+      color: layers.pressure ? pressureColor(d.avgPress) : '#fff',
+      weight: layers.pressure ? 3 : 2,
+    });
+    m.addTo(g.dev);
+    const lab = L.marker(p, { pane: 'devP', interactive: false, icon: labIcon(d) });
+    lab.addTo(g.dev);
+    m.on('click', () => showDev(d, p));
+    return { d, marker: m, lab, p };
+  });
+
+  // ── 3 处漏点（真实误差半径，网站同款虚线圆）──
+  map.__leaks = LEAKS.map(lk => {
+    const p = G(...S([lk.lng, lk.lat]));
+    L.circle(p, {
+      pane: 'leakP', radius: Math.max(10, lk.errorRadiusM),
+      color: '#dc2626', weight: 1.6, dashArray: '4,4',
+      fillColor: 'rgba(255,77,79,0.15)', fillOpacity: 1, interactive: false,
+    }).addTo(g.leak);
+    const mk = L.marker(p, { pane: 'leakP', icon: L.divIcon({ className: '', html: '<div class="pulse"></div>', iconSize: [20, 20], iconAnchor: [10, 10] }) });
+    mk.addTo(g.leak);
+    return { lk, marker: mk, p };
+  });
+}
+
+function buildMap(elId, isSheet) {
+  const map = L.map(elId, {
+    zoomControl: false, attributionControl: false,
+    maxZoom: 18, minZoom: 10, zoomSnap: 1,
+  });
+  const c = G(CENTER[0], CENTER[1]);
+  map.setView(c, 15);
+
+  const vec = L.tileLayer(AMAP_VEC, tileOpts());
+  const img = L.tileLayer(AMAP_IMG, tileOpts());
+  vec.addTo(map);
+  vec.on('tileerror', () => {
+    if (!tileErrShown) {
+      tileErrShown = true;
+      document.querySelectorAll('#mapErr').forEach(e => e.style.display = 'flex');
+      setTimeout(() => document.querySelectorAll('#mapErr').forEach(e => e.style.display = 'none'), 6000);
+    }
+  });
+  map.__vec = vec; map.__img = img;
+
+  // ── 图层组（zIndex 用 pane 控制）──
+  map.createPane('baseP');  map.getPane('baseP').style.zIndex = 250;   // 历史管网底网
+  map.createPane('heatP');  map.getPane('heatP').style.zIndex = 300;   // 漏损热力
+  map.createPane('pipeP');  map.getPane('pipeP').style.zIndex = 350;   // 业务管线
+  map.createPane('devP');   map.getPane('devP').style.zIndex = 400;    // 设备
+  map.createPane('leakP');  map.getPane('leakP').style.zIndex = 420;   // 漏点
+
+  const g = {
+    base: L.layerGroup().addTo(map),
+    heat: L.layerGroup([], { pane: 'heatP' }).addTo(map),
+    pipe: L.layerGroup([], { pane: 'pipeP' }).addTo(map),
+    dev:  L.layerGroup([], { pane: 'devP' }).addTo(map),
+    leak: L.layerGroup([], { pane: 'leakP' }).addTo(map),
+  };
+  if (isSheet) g.leak.addTo(map);
+
+  drawNet(map, g, SNAP_ON);
+
+  map.__groups = g;
+  return map;
+}
+
+/* ═══════════ 重绘（图层开关 / 设备过滤） ═══════════ */
+function refresh() {
+  maps.forEach(map => {
+    const g = map.__groups;
+
+    // 业务管线：压力着色 / 流量线宽
+    map.__segs.forEach(({ seg, line }) => {
+      line.setStyle({
+        color: layers.pressure ? pressureColor(seg.avgPress) : '#69b1ff',
+        weight: layers.flow ? flowWidth(seg.avgFlow) : 3,
+      });
+    });
+
+    // 设备：类型过滤 + 压力描边 + 标注（v2）
+    map.__devs.forEach(({ d, marker, lab }) => {
+      const on = devFilter[d.deviceType];
+      if (on && !g.dev.hasLayer(marker)) { marker.addTo(g.dev); lab.addTo(g.dev); }
+      if (!on && g.dev.hasLayer(marker)) { g.dev.removeLayer(marker); g.dev.removeLayer(lab); }
+      marker.setStyle({ color: layers.pressure ? pressureColor(d.avgPress) : '#fff', weight: layers.pressure ? 3 : 2 });
+      lab.setIcon(labIcon(d));
+    });
+
+    // 图层组显隐
+    const set = (grp, on) => {
+      if (on && !map.hasLayer(grp)) grp.addTo(map);
+      if (!on && map.hasLayer(grp)) map.removeLayer(grp);
+    };
+    set(g.heat, layers.heat);
+    set(g.leak, layers.leak);
+  });
+}
+
+/* ═══════════ 设备气泡 ═══════════ */
+let openPop = null;
+function showDev(d, p) {
+  const src = d.dataSource === 2 ? 'Modbus' : d.dataSource === 1 ? 'MQTT' : '未知';
+  const flow = d.avgFlow == null ? '—' : d.avgFlow.toFixed(1);
+  const press = d.avgPress == null ? '—' : d.avgPress.toFixed(3);
+  const extra = d.deviceType === 2 && d.noiseDb != null
+    ? `<div class="dp-c"><div class="dp-k">噪声</div><div class="dp-v">${d.noiseDb.toFixed(1)}<small> dB</small></div></div>` : '';
+  const html = `
+    <div class="dev-pop">
+      <div class="dp-h">
+        <i style="background:${DEV_COLOR[d.deviceType]}"></i>
+        <b>${d.deviceName}</b>
+        <span>${DEV_NAME[d.deviceType]}</span>
+      </div>
+      <div class="dp-g">
+        <div class="dp-c"><div class="dp-k">流量</div><div class="dp-v">${flow}<small> m³/h</small></div></div>
+        <div class="dp-c"><div class="dp-k">压力</div><div class="dp-v">${press}<small> MPa</small></div></div>
+        ${extra}
+      </div>
+      <div class="dp-f">${d.deviceId} · 数据源 ${src}</div>
+      <div class="dp-meta">
+        <span class="dp-tag">${d.isAbnormal ? (d.abnormalType || '异常') : '运行正常'}</span>
+        <span class="dp-tag">在线</span>
+      </div>
+    </div>`;
+  maps.forEach(m => {
+    if (openPop && openPop.__map === m) { m.closePopup(); }
+  });
+  // 只在实际点击的那张地图上弹（简单起见两张都弹，便于对照）
+  maps.forEach(m => {
+    const pop = L.popup({ closeButton: false, offset: [0, -6], autoPan: true, className: 'devpop' })
+      .setLatLng(p).setContent(html).openOn(m);
+    pop.__map = m;
+  });
+  openPop = { __map: maps[0] };
+}
+
+/* ═══════════ 侧栏 UI ═══════════ */
+function renderLeakStrip() {
+  const el = document.getElementById('leakStrip1');
+  el.innerHTML = LEAKS.map((lk, i) => `
+    <div class="ls-card${i === 0 ? ' on' : ''}" data-i="${i}">
+      <b>${lk.zoneName}</b>
+      <s>${lk.pipeSegment}</s>
+      <div class="ls-bar"><i style="width:${(lk.confidence * 100).toFixed(0)}%"></i></div>
+      <div class="ls-conf">置信度 ${(lk.confidence * 100).toFixed(0)}% · 误差 ${lk.errorRadiusM}m</div>
+    </div>`).join('');
+  document.getElementById('leakTag1').textContent = LEAKS.length + ' 处';
+  document.getElementById('leakCount1').textContent = LEAKS.length;
+  el.querySelectorAll('.ls-card').forEach(c => {
+    c.onclick = () => {
+      el.querySelectorAll('.ls-card').forEach(x => x.classList.remove('on'));
+      c.classList.add('on');
+      const lk = LEAKS[+c.dataset.i];
+      const p = G(...nearestPipe(lk.lng, lk.lat));
+      maps.forEach(m => m.flyTo(p, 17, { duration: 0.8 }));
+    };
+  });
+}
+
+function renderDevChips() {
+  const counts = { 1: 0, 2: 0, 3: 0, 4: 0 };
+  DEVS.forEach(d => counts[d.deviceType] = (counts[d.deviceType] || 0) + 1);
+  const el = document.getElementById('devChips');
+  el.innerHTML = [1, 2, 4].filter(t => counts[t]).map(t => `
+    <div class="chip on" data-t="${t}">
+      <i style="background:${DEV_COLOR[t]}"></i>${DEV_NAME[t]} ${counts[t]}
+    </div>`).join('');
+  el.querySelectorAll('.chip').forEach(c => {
+    c.onclick = () => {
+      const t = +c.dataset.t;
+      devFilter[t] = !devFilter[t];
+      c.classList.toggle('on', devFilter[t]);
+      c.classList.toggle('off', !devFilter[t]);
+      refresh();
+    };
+  });
+}
+
+function renderZones() {
+  const el = document.getElementById('zoneList');
+  const rows = BAL.filter(b => b.period === 'DAY' && b.balanceRate != null);
+  el.innerHTML = rows.map(b => `
+    <div class="zone-row">
+      <b>${b.zoneName}</b>
+      <div class="mini"><i style="width:${Math.min(100, b.balanceRate * 4)}%;background:${b.isOverLimit ? '#dc2626' : '#1E9E6A'}"></i></div>
+      <span class="r num">${b.balanceRate.toFixed(2)}%</span>
+      ${b.isOverLimit ? '<span class="bad">超标</span>' : ''}
+    </div>`).join('');
+}
+
+/* ═══════════ 事件绑定 ═══════════ */
+function bindUI() {
+  // 图层开关
+  document.querySelectorAll('.sw[data-ly]').forEach(sw => {
+    sw.onclick = () => {
+      const k = sw.dataset.ly;
+      layers[k] = !layers[k];
+      sw.classList.toggle('on', layers[k]);
+      refresh();
+    };
+  });
+
+  // 缩放 / 定位 / 底图
+  document.getElementById('zin1').onclick  = () => maps[0].zoomIn(1);
+  document.getElementById('zout1').onclick = () => maps[0].zoomOut(1);
+  document.getElementById('loc1').onclick = () => {
+    const b = L.latLngBounds(PIPES.map(s => [G(s[0], s[1]), G(s[2], s[3])]).flat());
+    maps.forEach(m => m.flyToBounds(b, { padding: [24, 24], duration: 0.8 }));
+  };
+  document.getElementById('base1').onclick = (e) => {
+    baseMode = baseMode === 'vec' ? 'img' : 'vec';
+    maps.forEach(m => {
+      m.removeLayer(m.__vec); m.removeLayer(m.__img);
+      (baseMode === 'vec' ? m.__vec : m.__img).addTo(m);
+      (baseMode === 'vec' ? m.__vec : m.__img).bringToBack();
+    });
+    e.currentTarget.classList.toggle('on', baseMode === 'img');
+  };
+  document.getElementById('layer1').onclick = () => {
+    const sheet = document.getElementById('sheet');
+    if (!sheet) return;
+    const hidden = sheet.style.display === 'none';
+    sheet.style.display = hidden ? '' : 'none';
+    const t2 = document.getElementById('tbSub2');
+    if (t2) t2.textContent = hidden ? '图层与图例 · 设备过滤' : '已收起 · 点图层按钮展开';
+  };
+  document.getElementById('sheetClose').onclick = () => {
+    const sheet = document.getElementById('sheet');
+    if (sheet) sheet.style.display = 'none';
+    const t2 = document.getElementById('tbSub2');
+    if (t2) t2.textContent = '已收起 · 点图层按钮展开';
+  };
+}
+
+/* ═══════════ 启动 ═══════════ */
+function boot() {
+  const m1 = buildMap('map1', false);
+  maps.push(m1);
+  renderLeakStrip();
+  renderDevChips();
+  renderZones();
+  bindUI();
+  refresh();
+
+  // 初始视野框住整个管网
+  const b = L.latLngBounds(PIPES.map(s => [G(s[0], s[1]), G(s[2], s[3])]).flat());
+  maps.forEach(m => m.fitBounds(b, { padding: [18, 18] }));
+
+  // 面板收起时让地图重新计算尺寸
+  setTimeout(() => maps.forEach(m => m.invalidateSize()), 240);
+}
+
+/* ═══════════ 实时数据加载（真正接上后端 /api/gis/overview）═══════════
+   流程：登录 admin → 拿 token → GET overview → 映射成 SEGS/DEVS/LEAKS/BAL。
+   失败（网络/CORS/后端未起）自动回退到内置快照 GIS.*，保证演示永远能打开。 */
+function serverUrl() {
+  let u = '';
+  try {
+    const p = new URLSearchParams(location.search).get('base');
+    if (p) u = p.trim().replace(/\/+$/, '');
+  } catch (e) {}
+  if (!u) u = (document.getElementById('cfgUrl').value || '').trim().replace(/\/+$/, '');
+  if (!u) u = 'http://localhost:8081';
+  return u;
+}
+function setStatus(ok, msg) {
+  const dot = document.getElementById('cfgDot');
+  const txt = document.getElementById('cfgTxt');
+  dot.className = 'cfg-dot ' + (ok === null ? '' : ok ? 'ok' : 'err');
+  txt.textContent = msg;
+}
+let collectTime = '';
+let DATA_MODE = 'live';
+
+async function tryConnect(base) {
+  // 手动登录：从页面输入框读账号密码 —— 页面内不预填、不写死任何凭据
+  const lu = (document.getElementById('cfgUser').value || '').trim();
+  const lp = (document.getElementById('cfgPwd').value || '').trim();
+  if (!lu || !lp) throw new Error('请填写登录账号与密码');
+  const login = await fetch(base + '/api/auth/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: lu, password: lp })
+  });
+  if (!login.ok) throw new Error('登录 HTTP ' + login.status);
+  const ld = await login.json();
+  const token = ld && ld.data && ld.data.token && ld.data.token.accessToken;
+  if (!token) throw new Error('响应未返回 token');
+  const ov = await fetch(base + '/api/gis/overview', { headers: { Authorization: 'Bearer ' + token } });
+  if (!ov.ok) throw new Error('overview HTTP ' + ov.status);
+  return (await ov.json()).data;
+}
+
+async function loadData() {
+  const primary = serverUrl();
+  // 候选地址链：先试注入的电脑 IP，再试 Android 模拟器访问宿主机的标准网关（雷电/Nox/AVD 多数支持）。
+  const cands = [];
+  if (primary) cands.push(primary);
+  if (!/10\.0\.2\.2/.test(primary || '')) cands.push('http://10.0.2.2:8081');
+  setStatus(null, '连接中…');
+  document.getElementById('cfgBtn').disabled = true;
+  let lastErr = '';
+  for (const base of cands) {
+    try { try { localStorage.setItem('gis_demo_url', base); } catch (e) {} } catch (e) {}
+    try {
+      setStatus(null, '连接中… ' + base);
+      const data = await tryConnect(base);
+
+      SEGS = (data.pipeSegments || []).map(s => ({
+        from: [s.fromLng, s.fromLat], to: [s.toLng, s.toLat], avgFlow: s.avgFlow, avgPress: s.avgPress
+      }));
+      DEVS = (data.deviceReadings || []).map(d => {
+        const c = resolveDeviceCoordinate(d.zoneId, d.deviceId);
+        return {
+          deviceId: d.deviceId, deviceName: d.deviceName, deviceType: d.deviceType,
+          avgFlow: d.avgFlow, avgPress: d.avgPress, noiseDb: d.noiseDb,
+          dataSource: d.dataSource, isAbnormal: d.isAbnormal, abnormalType: d.abnormalType,
+          lng: c[0], lat: c[1]
+        };
+      });
+      LEAKS = (data.leakPoints || []).map(l => ({
+        zoneName: l.zoneName, pipeSegment: l.pipeSegment, confidence: l.confidence,
+        errorRadiusM: l.errorRadiusM, lng: l.lng, lat: l.lat
+      }));
+      BAL = (data.balanceRecords || []).map(b => ({
+        zoneId: b.zoneId, zoneName: b.zoneName, period: b.period,
+        balanceRate: b.balanceRate, isOverLimit: b.isOverLimit
+      }));
+      collectTime = (data.deviceReadings && data.deviceReadings[0] && data.deviceReadings[0].collectTime) || '';
+      DATA_MODE = 'live';
+      setStatus(true, '● 实时 · ' + base + (collectTime ? ' · 采集 ' + collectTime.replace('T', ' ').slice(0, 16) : ''));
+      document.getElementById('cfgBtn').disabled = false;
+      return;
+    } catch (e) {
+      lastErr = e.message;
+      continue;
+    }
+  }
+  // 全部地址都失败 → 回退内置快照
+  SEGS = GIS.segments; DEVS = GIS.devices; LEAKS = GIS.leaks; BAL = GIS.balance;
+  DATA_MODE = 'snapshot';
+  setStatus(false, '○ 实时获取失败(' + lastErr + ') · 已回退内置快照(09-15)');
+  document.getElementById('cfgBtn').disabled = false;
+}
+
+function start() { loadData().then(boot); }
+
+document.getElementById('cfgBtn').onclick = () => start();
+
+// v2：吸附开关 —— 开=与网站同点位（吸附到历史管网）；关=原始逻辑坐标（演示差异根源）
+document.getElementById('snapT').onclick = function () {
+  SNAP_ON = !SNAP_ON;
+  this.classList.toggle('on', SNAP_ON);
+  maps.forEach(m => { drawNet(m, m.__groups, SNAP_ON); });
+  refresh();
+};
+try {
+  const saved = localStorage.getItem('gis_demo_url');
+  if (saved) document.getElementById('cfgUrl').value = saved;
+} catch (e) {}
+
+if (window.L) {
+  start();
+} else {
+  window.addEventListener('load', () => { if (window.L) start(); else document.querySelectorAll('#mapErr').forEach(e => e.style.display = 'flex'); });
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,101 @@
+# 数据库连接与项目根目录 PostgreSQL.env 保持一致
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/waternet_monitor
+    username: postgres
+    password: ${SPRING_DATASOURCE_PASSWORD:}
+    driver-class-name: org.postgresql.Driver
+
+waternet:
+  jwt:
+    secret: ${WATERNET_JWT_SECRET:}
+    access-token-expire-hours: 2
+    refresh-token-expire-days: 7
+    max-login-attempts: 5
+    lock-duration-minutes: 15
+    renew-threshold-minutes: 30
+  zmq:
+    enabled: true
+    connect-address: tcp://127.0.0.1:15555
+    python-pub-connect-address: tcp://127.0.0.1:5556
+    reconnect-interval-ms: 5000
+    recv-timeout-ms: 1000
+    thread-restart-delay-ms: 3000
+    topic:
+      cpp-flow-agg: FLOW_AGG      # 对齐 ZmqMessageProtocol.TOPIC_FLOW_AGG
+      python-ai-alarm: AI_ALARM   # 对齐 ZmqMessageProtocol.TOPIC_AI_ALARM
+    dedup:
+      msg-id-cache-minutes: 30
+    alarm:
+      duplicate-window-minutes: 5
+  # GIS「AI 疑似管段」图层的取数窗口：只统计最近 N 分钟内创建的未结工单。
+  # 为什么需要它：同管段去重规则是"先比工单置信度、再比得分"，而高置信度的往往是
+  # 更早的工单 —— 不加窗口时图层会被历史工单长期霸占（实测图上那条 P-8 · 86% 的
+  # 置信度和 rank 实际来自前天的工单，当天刚发生的 0.83 被压下去）。
+  # 调大 → 保留更久的历史告警；调小 → 只显示最近几次告警；≤ 0 = 不限制（旧行为）。
+  ai-leak:
+    window-minutes: 120
+  # 读数有效期：collectTime 距今超过它就标 stale=true。
+  # readingCache 只有 put、没有过期清理，采集一停读数会永远冻结 ——
+  # 不设这个的话「噪声异常点」会永久挂在图上、大屏的压力流量也停在最后值，
+  # 看起来像系统还在正常工作。≤ 0 = 不做过期判断（退回旧行为）。
+  # 默认 300s 远大于上报周期（MQTT/Modbus 5s、C++ 聚合 60s），不会误杀正常数据。
+  realtime:
+    reading-ttl-seconds: 300
+  mqtt:
+    broker-url: tcp://127.0.0.1:1883
+    client-id: waternet-java-backend
+  iot:
+    enabled: true
+    mqtt:
+      enabled: true
+      broker-url: tcp://127.0.0.1:1883
+      client-id: waternet-java-iot
+      subscribe-topic: waternet/device/+/telemetry
+      connect-timeout-sec: 10
+      reconnect-interval-ms: 5000
+      thread-restart-delay-ms: 3000
+    modbus:
+      enabled: true
+      host: 127.0.0.1
+      port: 5020
+      poll-interval-ms: 5000
+      connect-timeout-ms: 3000
+      devices:
+        - device-id: DC01-IN
+          unit-id: 1
+        - device-id: DC01-TA
+          unit-id: 2
+        - device-id: DC01-TB
+          unit-id: 3
+        - device-id: XC02-IN
+          unit-id: 4
+        - device-id: XC02-TA
+          unit-id: 5
+        - device-id: XC02-TB
+          unit-id: 6
+        - device-id: NC03-IN
+          unit-id: 7
+        - device-id: NC03-TA
+          unit-id: 8
+        - device-id: NC03-TB
+          unit-id: 9
+    demo-seed:
+      enabled: true
+    threshold:
+      press-low: 0.20
+      press-high: 1.40
+      # 进水表在 22% 产销差下峰值本来就能到 460 m³/h 左右，450 会把正常高峰当成异常。
+      # 提到 480 后它只在读数逼近 500 满量程时才报，作为传感器饱和守卫。
+      flow-spike: 480.0
+  emergency:
+    max-burst-pipes: 5
+  # 声学相关定位：AI 侧把成对噪声仪的互相关结果写成留痕文件，这里读来供 GIS 展示。
+  # 相对路径按 JVM 工作目录解析（从 java-backend 启动 → 指向仓库根的 local-runtime）。
+  # 与 ZMQ 的 AI_ALARM 分开走：那条链路是分钟级且带建单语义，声学是秒级、只用于展示。
+  acoustic:
+    locations-path: ../local-runtime/acoustic-locations.jsonl
+  pressure:
+    default-config-classpath: classpath:default-config.yml
+    user-config-file: ./config/config.yml
+    user-config-template-classpath: classpath:config.yml

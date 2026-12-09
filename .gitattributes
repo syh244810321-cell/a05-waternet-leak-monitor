@@ -1,0 +1,7 @@
+* -text
+*.png binary
+*.jpg binary
+*.docx binary
+*.xlsx binary
+*.pdf binary
+*.gz binary

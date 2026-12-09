@@ -1,0 +1,72 @@
+[TITLE]
+WaterNet Network from PostgreSQL
+Auto-generated at runtime
+
+[JUNCTIONS]
+;ID              Elev    Demand
+ XC02-TB             4.6   160.21
+ XC02-PA             4.6     0.00
+ XC02-IN             4.7     0.00
+ DC01-PB             4.1     0.00
+ NC03-NO             0.0     0.00
+ NC03-PA             4.0     0.00
+ NC03-TA             4.0   106.61
+ NC03-PB             4.1     0.00
+ DC01-IN             4.3     0.00
+ XC02-NO             0.0     0.00
+ DC01-TA             4.0    41.00
+ DC01-PA             4.2     0.00
+ DC01-TB             4.1   153.74
+ NC03-TB             3.9    99.77
+ DC01-NO             0.0     0.00
+ NC03-IN             4.1     0.00
+ XC02-PB             4.4     0.00
+ XC02-TA             4.3   140.91
+
+[RESERVOIRS]
+;ID              Head
+ SRC-1              35.0
+ SRC-3              35.0
+ SRC-2              35.0
+
+[PIPES]
+;ID         Node1     Node2       Length  Diameter  Roughness
+ P-18       NC03-TB   NC03-NO        178.9       100      0.26
+ P-15       NC03-IN   NC03-TB        216.3       200      0.26
+ P-14       NC03-IN   NC03-TA        216.3       200      0.26
+ P-17       NC03-TA   NC03-PB        178.9       100      0.26
+ P-16       NC03-IN   NC03-PA        180.0       150      0.26
+ P-2        DC01-IN   DC01-TA        216.3       200      0.26
+ P-4        DC01-IN   DC01-PA        180.0       150      0.26
+ P-3        DC01-IN   DC01-TB        216.3       200      0.26
+ P-6        DC01-TB   DC01-NO        178.9       100      0.26
+ P-11       XC02-TA   XC02-PB        178.9       100      0.26
+ P-5        DC01-TA   DC01-PB        178.9       100      0.26
+ P-10       XC02-IN   XC02-PA        180.0       150      0.26
+ P-8        XC02-IN   XC02-TA        216.3       200      0.26
+ P-12       XC02-TB   XC02-NO        178.9       100      0.26
+ P-9        XC02-IN   XC02-TB        216.3       200      0.26
+ FEED-Z1    SRC-1     DC01-IN        500.0       300      0.26
+ FEED-Z3    SRC-3     NC03-IN        500.0       300      0.26
+ FEED-Z2    SRC-2     XC02-IN        500.0       300      0.26
+
+[TIMES]
+ Duration           1:00
+ Hydraulic Timestep 0:05
+ Pattern Timestep   1:00
+ Start ClockTime    0:00 AM
+
+[OPTIONS]
+ Units            CMH
+ Headloss         D-W
+ Specific Gravity 1.0
+ Viscosity        1.0
+ Trials           200
+ Accuracy         0.001
+
+[REPORT]
+ Status           Yes
+ Summary          Yes
+ Page             55
+
+[END]

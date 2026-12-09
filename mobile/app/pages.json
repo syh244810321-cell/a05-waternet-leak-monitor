@@ -1,0 +1,186 @@
+{
+	"pages": [
+		{
+			"path": "pages/login/login",
+			"style": {
+				"navigationStyle": "custom",
+				"navigationBarTextStyle": "black"
+			}
+		},
+		{
+			"path": "pages/register/register",
+			"style": {
+				"navigationStyle": "custom",
+				"navigationBarTextStyle": "black"
+			}
+		},
+		{
+			"path": "pages/home/home",
+			"style": {
+				"navigationStyle": "custom",
+				"navigationBarTextStyle": "black"
+			}
+		},
+		{
+			"path": "pages/gis/gis",
+			"style": {
+				"navigationStyle": "custom",
+				"navigationBarTextStyle": "black"
+			}
+		},
+		{
+			"path": "pages/gis/focus",
+			"style": {
+				"navigationBarTitleText": "管网定位",
+				"navigationBarBackgroundColor": "#F7F2EA",
+				"navigationBarTextStyle": "black",
+				"backgroundColor": "#F7F2EA"
+			}
+		},
+		{
+			"path": "pages/order/order",
+			"style": {
+				"navigationStyle": "custom",
+				"navigationBarTextStyle": "black",
+				"enablePullDownRefresh": true,
+				"backgroundTextStyle": "dark",
+				"backgroundColor": "#F7F2EA"
+			}
+		},
+		{
+			"path": "pages/order/detail",
+			"style": {
+				"navigationStyle": "custom",
+				"navigationBarTextStyle": "black"
+			}
+		},
+		{
+			"path": "pages/order/finish",
+			"style": {
+				"navigationStyle": "custom",
+				"navigationBarTextStyle": "black"
+			}
+		},
+		{
+			"path": "pages/data/data",
+			"style": {
+				"navigationStyle": "custom",
+				"navigationBarTextStyle": "black"
+			}
+		},
+		{
+			"path": "pages/me/me",
+			"style": {
+				"navigationStyle": "custom",
+				"navigationBarTextStyle": "black"
+			}
+		},
+		{
+			"path": "pages/me/password",
+			"style": {
+				"navigationStyle": "custom",
+				"navigationBarTextStyle": "black"
+			}
+		},
+		{
+			"path": "pages/me/about",
+			"style": {
+				"navigationStyle": "custom",
+				"navigationBarTextStyle": "black"
+			}
+		},
+		{
+			"path": "pages/me/users",
+			"style": {
+				"navigationStyle": "custom",
+				"navigationBarTextStyle": "black"
+			}
+		},
+		{
+			"path": "pages/me/roles",
+			"style": {
+				"navigationStyle": "custom",
+				"navigationBarTextStyle": "black"
+			}
+		},
+		{
+			"path": "pages/me/logs",
+			"style": {
+				"navigationStyle": "custom",
+				"navigationBarTextStyle": "black"
+			}
+		},
+		{
+			"path": "pages/device/device",
+			"style": {
+				"navigationBarTitleText": "在线设备",
+				"navigationBarBackgroundColor": "#F7F2EA",
+				"navigationBarTextStyle": "black",
+				"backgroundColor": "#F7F2EA"
+			}
+		},
+		{
+			"path": "pages/alarm/alarm",
+			"style": {
+				"navigationBarTitleText": "今日告警",
+				"navigationBarBackgroundColor": "#F7F2EA",
+				"navigationBarTextStyle": "black",
+				"backgroundColor": "#F7F2EA"
+			}
+		},
+		{
+			"path": "pages/chart/chart",
+			"style": {
+				"navigationBarTitleText": "实时流量压力",
+				"navigationBarBackgroundColor": "#F7F2EA",
+				"navigationBarTextStyle": "black",
+				"backgroundColor": "#F7F2EA"
+			}
+		}
+	],
+	"tabBar": {
+		"color": "#9A9186",
+		"selectedColor": "#C9441F",
+		"backgroundColor": "#FFFDF9",
+		"borderStyle": "black",
+		"list": [
+			{
+				"pagePath": "pages/home/home",
+				"text": "首页",
+				"iconPath": "static/tabbar/home.png",
+				"selectedIconPath": "static/tabbar/home-on.png"
+			},
+			{
+				"pagePath": "pages/gis/gis",
+				"text": "管网",
+				"iconPath": "static/tabbar/map.png",
+				"selectedIconPath": "static/tabbar/map-on.png"
+			},
+			{
+				"pagePath": "pages/order/order",
+				"text": "工单",
+				"iconPath": "static/tabbar/order.png",
+				"selectedIconPath": "static/tabbar/order-on.png"
+			},
+			{
+				"pagePath": "pages/data/data",
+				"text": "数据",
+				"iconPath": "static/tabbar/data.png",
+				"selectedIconPath": "static/tabbar/data-on.png"
+			},
+			{
+				"pagePath": "pages/me/me",
+				"text": "我的",
+				"iconPath": "static/tabbar/me.png",
+				"selectedIconPath": "static/tabbar/me-on.png"
+			}
+		]
+	},
+	"globalStyle": {
+		"navigationBarTextStyle": "black",
+		"navigationBarTitleText": "智慧供水管网管理系统",
+		"navigationBarBackgroundColor": "#F7F2EA",
+		"backgroundColor": "#F7F2EA"
+	},
+	"uniIdRouter": {}
+}

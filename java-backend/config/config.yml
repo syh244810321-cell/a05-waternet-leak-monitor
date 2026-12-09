@@ -1,0 +1,13 @@
+pressure-config:
+  global-upper: 1.5
+  global-lower: 0.25
+  fluctuate-tol: 0.12
+  zone-list:
+    '1':
+      zone-upper: 1.4
+      zone-lower: 0.3
+      zone-status: true
+    '2':
+      zone-upper: 1.5
+      zone-lower: 0.28
+      zone-status: true

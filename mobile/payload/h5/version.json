@@ -1,0 +1,11 @@
+{
+  "project": "A05 App 移动端 H5",
+  "version": "20261121.1",
+  "source": "a05-mobile-20261022.1 + 实时产销差口径",
+  "backend": "A05 API 20261121.5",
+  "changes": [
+    "首页 KPI / 分区卡优先使用近 5 分钟实时产销差（recentBalance），无数据回退当日汇总",
+    "漏损统计页优先使用 /api/dma/balance/recent，并与 Web 热力图/明细表同源",
+    "页面标注“实时口径 · 近 5 分钟窗口”或“统计周期汇总”"
+  ]
+}

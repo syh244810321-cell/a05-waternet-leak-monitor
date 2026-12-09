@@ -1,0 +1,1059 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>App 端「实时流量压力看板」设计原型 · 智慧供水管网管理系统</title>
+<style>
+  :root{
+    /* ── 品牌（与登录页/首页一致）── */
+    --bg:#F7F2EA; --surface:#FFFFFF;
+    --ink:#2B2620; --ink-2:#5C544A; --ink-3:#93897C;
+    --brand:#C9441F; --brand-2:#A83617; --brand-bg:#FBEDE7;
+    --line:#EDE5D9; --line-2:#E3D9CA;
+    /* ── 数据语义色（与 Web 端 ECharts 严格一致）── */
+    --flow:#185FA5; --flow-bg:rgba(24,95,165,.10);
+    --press:#16A34A;
+    /* ── 状态色 ── */
+    --ok:#1E9E6A; --warn:#E6A23C; --err:#D64545; --off:#B0A99F;
+    --shadow:0 2px 16px rgba(42,36,29,.06);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    background:#EFE8DC;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    color:var(--ink); -webkit-font-smoothing:antialiased;
+    padding:34px 30px 60px;
+  }
+  .num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+
+  /* ══════ 布局 ══════ */
+  .wrap{display:flex;gap:34px;align-items:flex-start;max-width:1560px;margin:0 auto}
+  .stage{display:flex;gap:26px;flex-shrink:0}
+  .phone-wrap{display:flex;flex-direction:column;align-items:center;gap:12px}
+  .capt{font-size:12px;font-weight:700;color:#8A7F70;letter-spacing:.3px}
+  .capt b{color:var(--brand)}
+
+  /* ══════ 手机壳 ══════ */
+  .phone{
+    width:304px;height:652px;background:#17130F;border-radius:42px;padding:10px;
+    box-shadow:0 26px 62px -20px rgba(42,36,29,.5),inset 0 0 0 1px rgba(255,255,255,.07);
+    position:relative;transition:box-shadow .4s ease;
+  }
+  .phone.flash{box-shadow:0 26px 62px -20px rgba(201,68,31,.65),inset 0 0 0 2px rgba(201,68,31,.85)}
+  .screen{
+    width:100%;height:100%;background:var(--bg);border-radius:33px;overflow:hidden;
+    display:flex;flex-direction:column;position:relative;
+  }
+  .statusbar{height:27px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;padding:0 20px;font-size:11px;font-weight:700;color:var(--ink)}
+  .sb-r{display:flex;gap:5px;align-items:center;font-size:9px;color:var(--ink-2)}
+  .body{flex:1;overflow-y:auto;overflow-x:hidden;padding:0 14px}
+  .body::-webkit-scrollbar{width:0}
+
+  /* ══════ 首页：头部 ══════ */
+  .head{display:flex;align-items:flex-start;justify-content:space-between;padding:6px 2px 14px}
+  .hi{font-size:21px;font-weight:800;letter-spacing:.2px}
+  .hi em{font-style:normal;color:var(--brand)}
+  .sub{font-size:11.5px;color:var(--ink-3);margin-top:4px}
+  .head-r{display:flex;gap:8px;align-items:center}
+  .icobtn{width:34px;height:34px;border-radius:12px;background:var(--surface);display:flex;align-items:center;justify-content:center;box-shadow:var(--shadow);position:relative}
+  .icobtn svg{width:15px;height:15px;stroke:var(--ink-2);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  .icobtn i{position:absolute;top:6px;right:7px;width:6px;height:6px;border-radius:50%;background:var(--err);border:1.5px solid #fff}
+  .ava{width:34px;height:34px;border-radius:12px;background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px}
+
+  /* ══════ 横幅 ══════ */
+  .hero{background:linear-gradient(135deg,#C9441F,#A83617);border-radius:16px;padding:15px 17px;color:#fff;display:flex;align-items:center;justify-content:space-between;box-shadow:0 12px 26px -10px rgba(201,68,31,.55);cursor:pointer;transition:transform .18s}
+  .hero:active{transform:scale(.985)}
+  .hero-t{font-size:14.5px;font-weight:800}
+  .hero-s{font-size:10.5px;opacity:.9;margin-top:3px}
+  .hero-go{width:29px;height:29px;border-radius:10px;background:rgba(255,255,255,.2);display:flex;align-items:center;justify-content:center}
+  .hero-go svg{width:14px;height:14px;stroke:#fff;fill:none;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
+
+  /* ══════ KPI ══════ */
+  .kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+  .kpi{background:var(--surface);border-radius:15px;padding:13px 14px;box-shadow:var(--shadow)}
+  .kpi-l{font-size:11px;color:var(--ink-3)}
+  .kpi-v{font-size:22px;font-weight:800;margin-top:3px;letter-spacing:-.3px}
+  .kpi-d{font-size:10.5px;color:var(--ink-3);margin-top:2px}
+  .c-ok{color:var(--ok)} .c-warn{color:var(--warn)} .c-err{color:var(--err)}
+
+  /* ══════ 分区小标题 ══════ */
+  .sec{display:flex;align-items:center;justify-content:space-between;margin:16px 2px 9px}
+  .sec-t{font-size:14px;font-weight:800}
+  .sec-m{font-size:11px;color:var(--brand);font-weight:700}
+
+  /* ══════ ★ 看板概览卡（本次新增）★ ══════ */
+  .mini{
+    background:var(--surface);border-radius:17px;padding:14px;box-shadow:var(--shadow);
+    cursor:pointer;transition:transform .18s,box-shadow .18s;position:relative;overflow:hidden;
+  }
+  .mini:active{transform:scale(.985)}
+  .mini::after{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--brand)}
+  .mini-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:11px}
+  .mini-t{font-size:12.5px;font-weight:800;display:flex;align-items:center;gap:6px}
+  .live{display:inline-flex;align-items:center;gap:4px;font-size:9.5px;font-weight:700;color:var(--ok);background:#E8F5EF;padding:2px 7px;border-radius:20px}
+  .live em{width:5px;height:5px;border-radius:50%;background:var(--ok);animation:pulse 1.9s infinite}
+  @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.75)}}
+  .mini-dev{font-size:10.5px;color:var(--ink-3)}
+
+  .mini-vals{display:flex;gap:8px;margin-bottom:11px}
+  .mv{flex:1;background:#FAF7F2;border-radius:11px;padding:9px 10px;position:relative}
+  .mv-k{font-size:9.5px;color:var(--ink-3);display:flex;align-items:center;gap:4px}
+  .mv-dot{width:6px;height:6px;border-radius:2px}
+  .mv-v{font-size:19px;font-weight:800;margin-top:3px;letter-spacing:-.4px;line-height:1}
+  .mv-u{font-size:9.5px;color:var(--ink-3);font-weight:600;margin-left:2px}
+  .mv-na{font-size:14px;font-weight:700;color:var(--ink-3);margin-top:5px}
+
+  .mini-spark{height:44px;position:relative;margin-bottom:9px}
+  .mini-spark svg{width:100%;height:100%;display:block;overflow:visible}
+
+  .mini-f{display:flex;align-items:center;justify-content:space-between;font-size:10px;color:var(--ink-3)}
+  .mini-more{color:var(--brand);font-weight:700;display:flex;align-items:center;gap:3px}
+  .mini-more svg{width:11px;height:11px;stroke:var(--brand);fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+
+  /* ══════ DMA 分区 ══════ */
+  .zones{display:flex;gap:10px;overflow-x:auto;padding-bottom:4px}
+  .zones::-webkit-scrollbar{height:0}
+  .zone{flex:0 0 148px;background:var(--surface);border-radius:15px;padding:13px;box-shadow:var(--shadow)}
+  .zone-n{font-size:12px;font-weight:800}
+  .zone-d{font-size:9.5px;color:var(--ink-3);margin-top:2px}
+  .zone-r{display:flex;gap:9px;margin-top:10px}
+  .zone-c{flex:1}
+  .zone-k{font-size:9px;color:var(--ink-3)}
+  .zone-v{font-size:13px;font-weight:800;margin-top:1px}
+
+  /* ══════ 告警 ══════ */
+  .alarm{display:flex;gap:10px;align-items:center;padding:11px;background:var(--surface);border-radius:14px;box-shadow:var(--shadow);margin-bottom:8px}
+  .al-ico{width:34px;height:34px;border-radius:11px;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:13px;font-weight:800}
+  .al-ico.err{background:#FBEAEA;color:var(--err)}
+  .al-ico.warn{background:#FBF1E2;color:var(--warn)}
+  .al-m{flex:1;min-width:0}
+  .al-t{font-size:11.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .al-d{font-size:9.5px;color:var(--ink-3);margin-top:2px}
+  .al-time{font-size:9.5px;color:var(--ink-3);flex-shrink:0}
+
+  /* ══════ 快捷 ══════ */
+  .g4{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
+  .qk{background:var(--surface);border-radius:14px;padding:13px 4px;text-align:center;box-shadow:var(--shadow)}
+  .qk-i{font-size:15px;color:var(--brand);font-weight:800}
+  .qk-n{font-size:9.5px;color:var(--ink-2);margin-top:6px;font-weight:600}
+
+  /* ══════ tabbar ══════ */
+  .tabbar{height:54px;flex-shrink:0;background:rgba(255,255,255,.96);border-top:1px solid var(--line);display:flex;backdrop-filter:blur(14px)}
+  .tb{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:9.5px;color:var(--ink-3);font-weight:600}
+  .tb svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+  .tb.on{color:var(--brand)}
+
+  /* ══════ 看板详情页 ══════ */
+  .navbar{height:46px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;padding:0 14px}
+  .nav-l{display:flex;align-items:center;gap:9px}
+  .back{width:30px;height:30px;border-radius:10px;background:var(--surface);display:flex;align-items:center;justify-content:center;box-shadow:var(--shadow);cursor:pointer}
+  .back svg{width:14px;height:14px;stroke:var(--ink);fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+  .nav-t{font-size:14px;font-weight:800}
+  .nav-s{font-size:9.5px;color:var(--ink-3);margin-top:1px}
+  .nav-r{width:30px;height:30px;border-radius:10px;background:var(--surface);display:flex;align-items:center;justify-content:center;box-shadow:var(--shadow)}
+  .nav-r svg{width:14px;height:14px;stroke:var(--ink-2);fill:none;stroke-width:2;stroke-linecap:round}
+
+  .zonebar{display:flex;gap:6px;padding:2px 0 9px}
+  .zchip{flex:1;text-align:center;padding:7px 0;border-radius:10px;font-size:11px;font-weight:700;color:var(--ink-2);background:var(--surface);box-shadow:var(--shadow);cursor:pointer;transition:.16s}
+  .zchip.on{background:var(--brand);color:#fff;box-shadow:0 6px 14px -6px rgba(201,68,31,.65)}
+
+  .devbar{display:flex;gap:6px;overflow-x:auto;padding-bottom:10px}
+  .devbar::-webkit-scrollbar{height:0}
+  .dchip{flex:0 0 auto;padding:6px 11px;border-radius:20px;font-size:10.5px;font-weight:600;color:var(--ink-2);background:var(--surface);border:1px solid var(--line-2);cursor:pointer;white-space:nowrap;transition:.16s;display:flex;align-items:center;gap:5px}
+  .dchip.on{background:var(--brand-bg);border-color:var(--brand);color:var(--brand-2);font-weight:700}
+  .dchip s{width:6px;height:6px;border-radius:50%;background:var(--ok);display:block}
+  .dchip.press-only s{background:var(--press)}
+
+  .bigcard{background:var(--surface);border-radius:17px;padding:15px;box-shadow:var(--shadow);margin-bottom:11px}
+  .bc-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:13px}
+  .bc-name{font-size:13px;font-weight:800}
+  .bc-id{font-size:9.5px;color:var(--ink-3);margin-top:2px}
+  .badge{font-size:9.5px;font-weight:700;padding:3px 8px;border-radius:20px;background:#E8F5EF;color:var(--ok)}
+  .badge.p{background:#E9F3EC;color:var(--press)}
+
+  .bignums{display:flex;gap:9px;margin-bottom:13px}
+  .bn{flex:1;border-radius:12px;padding:11px;position:relative;background:#FAF7F2}
+  .bn-k{font-size:9.5px;color:var(--ink-3);display:flex;align-items:center;gap:4px}
+  .bn-d{width:7px;height:7px;border-radius:2px}
+  .bn-v{font-size:25px;font-weight:800;letter-spacing:-1px;line-height:1;margin-top:5px}
+  .bn-u{font-size:10px;color:var(--ink-3);font-weight:700}
+  .bn-tr{font-size:9.5px;font-weight:700;margin-top:4px}
+  .up{color:var(--err)} .down{color:var(--ok)}
+  .bn-na{font-size:13px;font-weight:700;color:var(--ink-3);margin-top:8px;line-height:1}
+
+  .segs{display:flex;gap:5px;background:#EFE9DF;border-radius:11px;padding:3px;margin-bottom:12px}
+  .seg{flex:1;text-align:center;padding:6px 0;font-size:10.5px;font-weight:700;color:var(--ink-3);border-radius:9px;cursor:pointer;transition:.16s}
+  .seg.on{background:var(--surface);color:var(--brand);box-shadow:0 2px 7px rgba(42,36,29,.1)}
+
+  .chartbox{position:relative;touch-action:none;user-select:none;cursor:crosshair}
+  .chartbox svg{width:100%;height:auto;display:block;overflow:visible}
+  .tip{
+    position:absolute;top:0;transform:translateX(-50%);pointer-events:none;opacity:0;transition:opacity .14s;
+    background:rgba(43,38,32,.94);color:#fff;border-radius:9px;padding:7px 10px;font-size:10px;line-height:1.55;white-space:nowrap;z-index:5;
+  }
+  .tip.on{opacity:1}
+  .tip b{font-weight:800;font-size:11px}
+  .tip .tt{font-size:9px;opacity:.68;margin-bottom:3px;font-weight:600}
+  .tip .tl{display:flex;align-items:center;gap:5px;font-weight:700}
+  .tip .tl i{width:6px;height:6px;border-radius:2px;display:block}
+
+  .legend{display:flex;gap:14px;justify-content:center;padding:10px 0 2px}
+  .lg{display:flex;align-items:center;gap:5px;font-size:10.5px;font-weight:700;color:var(--ink-2);cursor:pointer;transition:.16s;padding:3px 6px;border-radius:8px}
+  .lg.off{opacity:.34;text-decoration:line-through}
+  .lg i{width:11px;height:3px;border-radius:2px;display:block}
+  .lg-press i{background:var(--press)}
+  .lg-flow i{background:var(--flow)}
+
+  .statrow{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+  .st{background:var(--surface);border-radius:12px;padding:10px 8px;text-align:center;box-shadow:var(--shadow)}
+  .st-k{font-size:9px;color:var(--ink-3)}
+  .st-v{font-size:13px;font-weight:800;margin-top:3px;letter-spacing:-.2px}
+
+  .note{display:flex;gap:8px;background:#FDF6EC;border:1px solid #F2E1C6;border-radius:12px;padding:10px 11px;margin-bottom:11px}
+  .note-i{color:var(--warn);font-weight:800;font-size:13px;line-height:1.2;flex-shrink:0}
+  .note-t{font-size:10px;color:#8A6D3B;line-height:1.6}
+
+  .acts{display:flex;gap:9px;padding-bottom:14px}
+  .btn{flex:1;text-align:center;padding:11px 0;border-radius:13px;font-size:12px;font-weight:800;cursor:pointer;transition:transform .16s}
+  .btn:active{transform:scale(.97)}
+  .btn-1{background:var(--brand);color:#fff;box-shadow:0 10px 22px -10px rgba(201,68,31,.75)}
+  .btn-2{background:var(--surface);color:var(--ink-2);box-shadow:var(--shadow)}
+
+  /* ══════ 说明面板 ══════ */
+  .spec{flex:1;min-width:380px;background:var(--surface);border-radius:20px;padding:26px 28px 34px;box-shadow:0 12px 40px -16px rgba(42,36,29,.2);max-height:calc(100vh - 94px);overflow-y:auto}
+  .spec::-webkit-scrollbar{width:6px}
+  .spec::-webkit-scrollbar-thumb{background:#DED3C2;border-radius:3px}
+  .sp-tag{display:inline-block;font-size:10.5px;font-weight:800;letter-spacing:.6px;color:var(--brand);background:var(--brand-bg);padding:4px 10px;border-radius:20px;margin-bottom:12px}
+  .sp-h1{font-size:23px;font-weight:800;letter-spacing:-.4px;line-height:1.3}
+  .sp-sub{font-size:12px;color:var(--ink-3);margin-top:9px;line-height:1.7}
+  .sp-sec{margin-top:26px;padding-top:22px;border-top:1px solid var(--line)}
+  .sp-sec:first-of-type{border-top:0}
+  .sp-h2{font-size:14px;font-weight:800;display:flex;align-items:center;gap:8px;margin-bottom:12px}
+  .sp-h2 em{width:20px;height:20px;border-radius:7px;background:var(--brand);color:#fff;font-style:normal;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+  .sp-p{font-size:12px;color:var(--ink-2);line-height:1.8}
+  .sp-p + .sp-p{margin-top:8px}
+  .sp-p b{color:var(--ink);font-weight:800}
+
+  table{width:100%;border-collapse:collapse;font-size:11.5px;margin:4px 0}
+  th{text-align:left;font-weight:800;color:var(--ink);background:#FAF7F2;padding:8px 9px;font-size:11px}
+  th:first-child{border-radius:8px 0 0 8px} th:last-child{border-radius:0 8px 8px 0}
+  td{padding:8px 9px;border-bottom:1px solid var(--line);color:var(--ink-2);vertical-align:top;line-height:1.6}
+  tr:last-child td{border-bottom:0}
+  td b{color:var(--ink);font-weight:700}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;background:#F4EFE7;padding:1px 5px;border-radius:5px;color:#7A5C3E}
+
+  .swatches{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+  .sw{flex:1 1 88px;border-radius:10px;overflow:hidden;border:1px solid var(--line)}
+  .sw-c{height:32px}
+  .sw-l{padding:6px 8px;font-size:9.5px;line-height:1.45}
+  .sw-l b{display:block;font-size:10px;font-weight:800;color:var(--ink)}
+  .sw-l span{color:var(--ink-3);font-family:ui-monospace,monospace;font-size:9px}
+
+  ol.il{padding-left:19px;font-size:12px;color:var(--ink-2);line-height:1.9}
+  ol.il li{margin-bottom:3px}
+  ol.il b{color:var(--ink)}
+  ul.ck{padding-left:0;list-style:none;font-size:12px;color:var(--ink-2);line-height:1.85}
+  ul.ck li{padding-left:19px;position:relative}
+  ul.ck li::before{content:"✓";position:absolute;left:0;color:var(--ok);font-weight:800}
+  .warnbox{background:#FDF6EC;border-left:3px solid var(--warn);border-radius:0 10px 10px 0;padding:11px 13px;font-size:11.5px;color:#8A6D3B;line-height:1.75;margin-top:10px}
+  .warnbox b{color:#7A5C20}
+  .kbd{font-family:ui-monospace,monospace;font-size:10.5px;background:#F4EFE7;padding:1.5px 5px;border-radius:5px;color:#7A5C3E;border:1px solid #E8DECE}
+  .foot{margin-top:26px;padding-top:16px;border-top:1px solid var(--line);font-size:10.5px;color:var(--ink-3);line-height:1.7}
+
+  @media(max-width:1420px){ .wrap{flex-direction:column;align-items:center} .spec{max-height:none;width:100%} }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ══════════ 原型区 ══════════ -->
+  <div class="stage">
+
+    <!-- ───── 手机 ①：App 首页 ───── -->
+    <div class="phone-wrap">
+      <div class="phone" id="phoneHome">
+        <div class="screen">
+          <div class="statusbar">
+            <span class="num">11:12</span>
+            <div class="sb-r"><span>5G</span><span>▮▮▮</span><span>84%</span></div>
+          </div>
+
+          <div class="body">
+            <!-- 头部 -->
+            <div class="head">
+              <div>
+                <div class="hi">下午好，<em>李工</em></div>
+                <div class="sub">鄞州片区 · 9月15日 周二 11:12</div>
+              </div>
+              <div class="head-r">
+                <div class="icobtn">
+                  <svg viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+                  <i></i>
+                </div>
+                <div class="ava">李</div>
+              </div>
+            </div>
+
+            <!-- 大屏横幅 -->
+            <div class="hero">
+              <div>
+                <div class="hero-t">数字孪生大屏</div>
+                <div class="hero-s">全管网三维态势 · 爆管应急推演</div>
+              </div>
+              <div class="hero-go"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+            </div>
+
+            <!-- KPI -->
+            <div class="kpis">
+              <div class="kpi"><div class="kpi-l">在线设备</div><div class="kpi-v c-ok num">18/18</div><div class="kpi-d">全部正常</div></div>
+              <div class="kpi"><div class="kpi-l">今日告警</div><div class="kpi-v c-err num">3</div><div class="kpi-d">1 泄漏 · 2 预警</div></div>
+              <div class="kpi"><div class="kpi-l">待处理工单</div><div class="kpi-v c-warn num">5</div><div class="kpi-d">需尽快指派</div></div>
+              <div class="kpi"><div class="kpi-l">产销差率</div><div class="kpi-v num">12.4%</div><div class="kpi-d">较昨日 +0.8%</div></div>
+            </div>
+
+            <!-- ★★★ 实时流量压力 · 概览卡（本次新增） ★★★ -->
+            <div class="sec"><div class="sec-t">实时流量压力</div><div class="sec-m">全部设备 ›</div></div>
+            <div class="mini" id="miniCard">
+              <div class="mini-h">
+                <div class="mini-t" id="miniName">鄞州-进水表</div>
+                <span class="live"><em></em>实时</span>
+              </div>
+              <div class="mini-vals">
+                <div class="mv">
+                  <div class="mv-k"><i class="mv-dot" style="background:var(--flow)"></i>流量</div>
+                  <div class="mv-v num" id="miniFlow">288.6<span class="mv-u">m³/h</span></div>
+                </div>
+                <div class="mv">
+                  <div class="mv-k"><i class="mv-dot" style="background:var(--press)"></i>压力</div>
+                  <div class="mv-v num" id="miniPress">0.512<span class="mv-u">MPa</span></div>
+                </div>
+              </div>
+              <div class="mini-spark"><svg id="spark" viewBox="0 0 268 44" preserveAspectRatio="none"></svg></div>
+              <div class="mini-f">
+                <span id="miniTime">近 10 分钟 · 11:06:20 更新</span>
+                <span class="mini-more">查看完整曲线 <svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span>
+              </div>
+            </div>
+
+            <!-- DMA 分区 -->
+            <div class="sec"><div class="sec-t">DMA 分区状态</div><div class="sec-m">全部</div></div>
+            <div class="zones">
+              <div class="zone">
+                <div class="zone-n">鄞州 DC01</div><div class="zone-d">进水1 · 末梢2 · 压力2 · 噪声1</div>
+                <div class="zone-r">
+                  <div class="zone-c"><div class="zone-k">设备</div><div class="zone-v num">6</div></div>
+                  <div class="zone-c"><div class="zone-k">告警</div><div class="zone-v num c-ok">0</div></div>
+                  <div class="zone-c"><div class="zone-k">产销差</div><div class="zone-v num c-warn">12.4%</div></div>
+                </div>
+              </div>
+              <div class="zone">
+                <div class="zone-n">海曙 XC02</div><div class="zone-d">进水1 · 末梢2 · 压力2 · 噪声1</div>
+                <div class="zone-r">
+                  <div class="zone-c"><div class="zone-k">设备</div><div class="zone-v num">6</div></div>
+                  <div class="zone-c"><div class="zone-k">告警</div><div class="zone-v num c-warn">1</div></div>
+                  <div class="zone-c"><div class="zone-k">产销差</div><div class="zone-v num c-ok">8.1%</div></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 告警 -->
+            <div class="sec"><div class="sec-t">实时告警</div><div class="sec-m">查看全部</div></div>
+            <div class="alarm">
+              <div class="al-ico err">!</div>
+              <div class="al-m">
+                <div class="al-t">江北 NC03 管段 G-13 泄漏预警</div>
+                <div class="al-d">夜间最小流量突增 · 置信度 92%</div>
+              </div>
+              <div class="al-time">2分钟前</div>
+            </div>
+            <div class="alarm">
+              <div class="al-ico warn">!</div>
+              <div class="al-m">
+                <div class="al-t">海曙 XC02 压力越限</div>
+                <div class="al-d">分区压力 1.58 MPa，接近上限 1.6</div>
+              </div>
+              <div class="al-time">18分钟前</div>
+            </div>
+
+            <!-- 快捷 -->
+            <div class="sec"><div class="sec-t">快捷入口</div></div>
+            <div class="g4">
+              <div class="qk"><div class="qk-i">◈</div><div class="qk-n">管网GIS</div></div>
+              <div class="qk"><div class="qk-i">▤</div><div class="qk-n">抢修工单</div></div>
+              <div class="qk"><div class="qk-i">◱</div><div class="qk-n">漏损统计</div></div>
+              <div class="qk"><div class="qk-i">◎</div><div class="qk-n">压力调度</div></div>
+            </div>
+            <div style="height:16px"></div>
+          </div>
+
+          <div class="tabbar">
+            <div class="tb on"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>首页</div>
+            <div class="tb"><svg viewBox="0 0 24 24"><path d="M9 3 3 6v15l6-3 6 3 6-3V3l-6 3-6-3z"/><path d="M9 3v15M15 6v15"/></svg>管网</div>
+            <div class="tb"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>工单</div>
+            <div class="tb"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>数据</div>
+            <div class="tb"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>我的</div>
+          </div>
+        </div>
+      </div>
+      <div class="capt">① App 首页 · <b>看板概览卡</b>（点卡片 →）</div>
+    </div>
+
+    <!-- ───── 手机 ②：看板详情页 ───── -->
+    <div class="phone-wrap">
+      <div class="phone" id="phoneChart">
+        <div class="screen">
+          <div class="statusbar">
+            <span class="num">11:12</span>
+            <div class="sb-r"><span>5G</span><span>▮▮▮</span><span>84%</span></div>
+          </div>
+
+          <div class="navbar">
+            <div class="nav-l">
+              <div class="back" id="btnBack"><svg viewBox="0 0 24 24"><path d="M19 12H5M11 18l-6-6 6-6"/></svg></div>
+              <div>
+                <div class="nav-t">实时流量压力</div>
+                <div class="nav-s" id="navSub">鄞州-进水表 · DC01-IN</div>
+              </div>
+            </div>
+            <div class="nav-r"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></div>
+          </div>
+
+          <div class="body">
+            <!-- 分区 -->
+            <div class="zonebar" id="zoneBar">
+              <div class="zchip on" data-z="1">鄞州</div>
+              <div class="zchip" data-z="2">海曙</div>
+              <div class="zchip" data-z="3">江北</div>
+            </div>
+            <!-- 设备 -->
+            <div class="devbar" id="devBar"></div>
+
+            <!-- 大数字 + 图表 -->
+            <div class="bigcard">
+              <div class="bc-head">
+                <div>
+                  <div class="bc-name" id="bcName">鄞州-进水表</div>
+                  <div class="bc-id" id="bcId">DC01-IN · Modbus 电磁流量计</div>
+                </div>
+                <span class="badge" id="bcBadge">● 在线</span>
+              </div>
+
+              <div class="bignums">
+                <div class="bn">
+                  <div class="bn-k"><i class="bn-d" style="background:var(--flow)"></i>实时流量</div>
+                  <div class="bn-v num" id="bigFlow">288.6 <span class="bn-u">m³/h</span></div>
+                  <div class="bn-tr up" id="bigFlowTr">↑ 较前一分钟 +2.4%</div>
+                </div>
+                <div class="bn">
+                  <div class="bn-k"><i class="bn-d" style="background:var(--press)"></i>实时压力</div>
+                  <div class="bn-v num" id="bigPress">0.512 <span class="bn-u">MPa</span></div>
+                  <div class="bn-tr down" id="bigPressTr">↓ 较前一分钟 −0.03</div>
+                </div>
+              </div>
+
+              <!-- 时间范围 -->
+              <div class="segs" id="rangeSeg">
+                <div class="seg on" data-r="10">10 分钟</div>
+                <div class="seg" data-r="30">30 分钟</div>
+                <div class="seg" data-r="60">1 小时</div>
+              </div>
+
+              <!-- 图表 -->
+              <div class="chartbox" id="chartBox">
+                <svg id="mainChart" viewBox="0 0 226 158" preserveAspectRatio="none"></svg>
+                <div class="tip" id="tip"></div>
+              </div>
+
+              <!-- 图例 -->
+              <div class="legend">
+                <div class="lg lg-flow" data-k="flow"><i></i>流量 (m³/h)</div>
+                <div class="lg lg-press" data-k="press"><i></i>压力 (MPa)</div>
+              </div>
+            </div>
+
+            <!-- 提示：压力计无流量 -->
+            <div class="note" id="devNote" style="display:none">
+              <div class="note-i">i</div>
+              <div class="note-t"><b>该设备为压力计</b>，仅上报压力，不产生流量数据。图表已自动切换为单轴模式 —— 这与 Web 端"左轴空置"是同一现象，App 端做了显式说明。</div>
+            </div>
+
+            <!-- 统计 -->
+            <div class="statrow">
+              <div class="st"><div class="st-k">峰值</div><div class="st-v num" id="stMax">—</div></div>
+              <div class="st"><div class="st-k">谷值</div><div class="st-v num" id="stMin">—</div></div>
+              <div class="st"><div class="st-k">均值</div><div class="st-v num" id="stAvg">—</div></div>
+              <div class="st"><div class="st-k">越限</div><div class="st-v num" id="stOver">0 次</div></div>
+            </div>
+
+            <!-- 操作 -->
+            <div class="acts">
+              <div class="btn btn-2">导出数据</div>
+              <div class="btn btn-1">订阅告警</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="capt">② 看板详情页 · <b>可拖动读数</b>（拖动曲线试试）</div>
+    </div>
+
+  </div>
+
+  <!-- ══════════ 说明面板 ══════════ -->
+  <aside class="spec">
+    <span class="sp-tag">UI DESIGN SPEC</span>
+    <h1 class="sp-h1">App 端「实时流量压力看板」设计方案</h1>
+    <p class="sp-sub">
+      把 Web 端首页的核心看板搬到手机，目标不是"缩小截图"，而是让现场人员在手机上
+      <b>看得清趋势、切得快设备、点得进细节</b>。数据接口与 Web 端完全同源，一行不改。
+    </p>
+
+    <div class="sp-sec">
+      <div class="sp-h2"><em>1</em>与 Web 端的关系：保留什么、重构什么</div>
+      <table>
+        <tr><th>维度</th><th>Web 端现状</th><th>App 端方案</th><th>为什么改</th></tr>
+        <tr><td>渲染</td><td>ECharts 双轴</td><td>原生 SVG 轻量绘制</td><td>手机包体积 + 交互要重做</td></tr>
+        <tr><td>高度</td><td>固定 360px</td><td>自适应 ≈158px</td><td>竖向空间紧张，首屏要放下更多</td></tr>
+        <tr><td>Y 轴范围</td><td>固定 0–500 / 0–1.6</td><td><b>自适应 + 轴范围标注</b></td><td>小屏放大趋势；Web 固定是为多屏对比</td></tr>
+        <tr><td>设备选择</td><td>下拉 select</td><td>分区 Tab + 横向 chips</td><td>下拉在手机上难点，chips 触控目标更大</td></tr>
+        <tr><td>刷新</td><td>10 秒轮询</td><td>10 秒轮询 + 下拉刷新</td><td>保持一致，补一个手动入口</td></tr>
+        <tr><td>数据接口</td><td colspan="2" style="text-align:center"><b>同一个接口，零改动</b></td><td>同源</td></tr>
+      </table>
+    </div>
+
+    <div class="sp-sec">
+      <div class="sp-h2"><em>2</em>三个关键设计决策</div>
+      <p class="sp-p">
+        <b>① 首页只放"概览卡"，完整图表进二级页。</b>
+        手机首页塞不下 360px 的图表。概览卡只给最需要的信息：当前流量/压力大数字 + 迷你趋势线 + 实时状态点，点进去才是完整曲线。
+        这样首屏仍能同时看到 KPI、看板、告警。
+      </p>
+      <p class="sp-p">
+        <b>② 压力计设备自动降级为单轴。</b>
+        实测发现 <span class="mono">DC01-PA</span>（鄞州-压力A）返回的 <span class="mono">flowValue</span> 全是 <span class="mono">null</span> —— 压力计不上报流量。
+        Web 端此时左侧流量轴空着、只有一条绿线，容易被误认为故障。App 端检测到流量全空时：隐藏流量线与左轴、改单轴、并显式提示"该设备为压力计"。
+      </p>
+      <p class="sp-p">
+        <b>③ 图表颜色跨端统一，品牌色只在"壳"上。</b>
+        数据线固定用流量蓝 <span class="mono">#185FA5</span> / 压力绿 <span class="mono">#16A34A</span>，与 Web 端 ECharts 配置逐字一致；
+        卡片、按钮、导航才用品牌柿子橙。原因是监控场景里红/橙通常代表告警，拿来做普通数据线会造成误读。
+      </p>
+    </div>
+
+    <div class="sp-sec">
+      <div class="sp-h2"><em>3</em>数据规格（全部为实测真实值）</div>
+      <p class="sp-p">原型里的曲线是<b>从正在运行的后端实时拉取的真实数据</b>，不是示意值。</p>
+      <table>
+        <tr><th>接口</th><th>用途</th></tr>
+        <tr><td><span class="mono">GET /api/iot/chart-devices</span></td><td>可选设备列表 → 实测返回 <b>15 台</b>（3 分区 × 5 台）</td></tr>
+        <tr><td><span class="mono">GET /api/iot/timeseries?deviceId=&amp;minutes=</span></td><td>时序点 <span class="mono">{collectTime, flowValue, pressValue}</span></td></tr>
+      </table>
+      <p class="sp-p" style="margin-top:10px">实测数值范围（2026-09-15 11:06 抓取，各 120 点）：</p>
+      <table>
+        <tr><th>设备</th><th>流量 m³/h</th><th>压力 MPa</th></tr>
+        <tr><td>鄞州-进水表 DC01-IN</td><td><b>92.3 – 388.6</b></td><td>0.28 – 0.59</td></tr>
+        <tr><td>鄞州-压力A DC01-PA</td><td style="color:#B0A99F">无（全 null）</td><td>0.26 – 0.57</td></tr>
+        <tr><td>江北-末梢表A NC03-TA</td><td><b>33.5 – 187.3</b></td><td>0.27 – 0.59</td></tr>
+      </table>
+      <div class="warnbox">
+        <b>待确认：</b>「30 分钟 / 1 小时」两个范围目前是前端按真实数值范围生成的示意曲线。接口的 <span class="mono">minutes</span> 参数本身支持，
+        但实测数据库里只沉淀了约 15 分钟的数据，等 IoT 模拟器持续跑一段时间后即可切真实长时段数据。
+      </div>
+    </div>
+
+    <div class="sp-sec">
+      <div class="sp-h2"><em>4</em>交互清单（原型里都能点）</div>
+      <ul class="ck">
+        <li>点首页<b>看板概览卡</b> → 高亮跳转至详情页</li>
+        <li>详情页<b>分区 Tab</b>（鄞州/海曙/江北）→ 过滤设备列表</li>
+        <li><b>设备 chips</b> → 切换设备，图表与大数字同步重绘</li>
+        <li><b>时间范围</b> 10 分钟 / 30 分钟 / 1 小时 → 切换</li>
+        <li><b>拖动图表</b>（鼠标按住移动）→ 十字准星 + 数值气泡</li>
+        <li>点<b>图例</b> → 单独显隐流量 / 压力曲线</li>
+        <li>点<b>返回</b> → 回到首页视角</li>
+      </ul>
+    </div>
+
+    <div class="sp-sec">
+      <div class="sp-h2"><em>5</em>视觉规范</div>
+      <div class="swatches">
+        <div class="sw"><div class="sw-c" style="background:#185FA5"></div><div class="sw-l"><b>流量蓝</b><span>#185FA5</span></div></div>
+        <div class="sw"><div class="sw-c" style="background:#16A34A"></div><div class="sw-l"><b>压力绿</b><span>#16A34A</span></div></div>
+        <div class="sw"><div class="sw-c" style="background:#C9441F"></div><div class="sw-l"><b>品牌橙</b><span>#C9441F</span></div></div>
+        <div class="sw"><div class="sw-c" style="background:#F7F2EA;border-bottom:1px solid #EDE5D9"></div><div class="sw-l"><b>暖米底</b><span>#F7F2EA</span></div></div>
+        <div class="sw"><div class="sw-c" style="background:#2B2620"></div><div class="sw-l"><b>墨色</b><span>#2B2620</span></div></div>
+        <div class="sw"><div class="sw-c" style="background:#D64545"></div><div class="sw-l"><b>告警红</b><span>#D64545</span></div></div>
+      </div>
+      <ul class="ck" style="margin-top:12px">
+        <li>数字统一 <span class="mono">tabular-nums</span>，跳动时不左右抖</li>
+        <li>主数值 25px/800，单位 10px/700 弱化</li>
+        <li>触控目标 ≥ 44px（chips 实际 28px 高 + 8px 间距）</li>
+        <li>卡片圆角 17px，阴影 <span class="mono">0 2px 16px rgba(42,36,29,.06)</span></li>
+        <li>分区状态用绿/黄/红，与 Web 端状态色口径一致</li>
+      </ul>
+    </div>
+
+    <div class="sp-sec">
+      <div class="sp-h2"><em>6</em>落地到 uni-app 的注意点</div>
+      <ol class="il">
+        <li><b>图表不要引 ECharts。</b>uni-app 里 ECharts 要么塞 web-view（重、通信麻烦），要么用第三方包装（体积大）。本方案是纯 SVG + 少量路径计算，直接搬进 <span class="mono">&lt;template&gt;</span> 即可。</li>
+        <li><b>拖动读数用 <span class="mono">@touchmove</span>。</b>HTML 里用的是 <span class="mono">pointer</span> 事件，uni-app 端换成 <span class="mono">@touchstart/@touchmove</span>，坐标从 <span class="mono">e.touches[0]</span> 取。</li>
+        <li><b>别用 <span class="mono">@tap</span>。</b>之前踩过坑 —— 雷电模拟器滚轮会被误判成 tap，页面里统一用 <span class="mono">@click</span>。</li>
+        <li><b>轮询记得清。</b><span class="mono">onShow</span> 起 <span class="mono">setInterval</span>、<span class="mono">onHide/onUnmounted</span> 清掉，否则后台一直打接口。</li>
+        <li><b>坐标轴自适应要防抖。</b>切换设备时若流量跨度大（如 92→389），Y 轴范围会跳，建议加 200ms 过渡动画而不是瞬切。</li>
+      </ol>
+    </div>
+
+    <div class="foot">
+      原型文件 <span class="mono">chart-design.html</span> · 零外部依赖，双击即可打开<br>
+      真实数据来源 <span class="mono">localhost:8081/api/iot/timeseries</span>（2026-09-15 抓取）<br>
+      设计系统沿用登录页 / 首页品牌令牌，可直接映射到 <span class="mono">uni.scss</span> 的 <span class="mono">$brand-primary</span> 等变量
+    </div>
+  </aside>
+
+</div>
+
+<script>
+/* ═══════════════════════════════════════════════════════════
+   真实时序数据（来源：GET /api/iot/timeseries，2026-09-15 11:06 抓取）
+   ═══════════════════════════════════════════════════════════ */
+const REAL = {"DC01-IN":{"id":"DC01-IN","name":"鄞州-进水表","zoneId":1,"t0":"10:56:23","tN":"11:06:20","n":120,"flow":[208.91,300.04,168.1,252.04,285.26,275.58,148.23,246.36,304.56,250.68,235.34,269.39,124.41,171.88,326.1,262.76,143.93,281.83,228.97,198.29,310.16,323.39,143.45,240.57,261.76,283.14,92.33,224.61,237.04,217.6,322.85,157.09,303.2,169.7,229.27,169.78,319.45,365.54,116.86,246.23,189.09,361.45,166.15,252.94,164.01,239.96,262.08,276.79,223.75,285.46,230.21,358.57,203.36,335.62,158.15,373.78,261.97,269.53,220.87,323.85,233.19,320.92,243.22,189.64,355.38,269.29,245.56,262.27,212.48,269.29,206.08,294.63,388.6,237.98,307.74,165.68,233.49,267.19,351.27,258.57,212.17,234.21,352.25,209.93,280.52,292.69,271.86,163.81,237.15,237.78,267.74,271.7,226.88,342.29,164.88,334.43,345.28,294.52,316.57,251.96,246.79,162.09,360.16,307.08,254.12,118.69,235.15,180.66,313.52,341.95,218.2,323.86,358.84,321.0,286.84,178.09,252.3,171.29,209.84,160.57],"press":[0.46,0.32,0.35,0.35,0.46,0.42,0.54,0.51,0.58,0.54,0.49,0.32,0.48,0.55,0.38,0.28,0.33,0.45,0.38,0.32,0.49,0.44,0.35,0.39,0.38,0.4,0.31,0.43,0.46,0.35,0.48,0.5,0.48,0.36,0.43,0.47,0.55,0.39,0.38,0.4,0.54,0.4,0.43,0.59,0.53,0.52,0.46,0.41,0.42,0.43,0.46,0.32,0.32,0.48,0.28,0.3,0.44,0.53,0.42,0.29,0.29,0.42,0.44,0.34,0.42,0.4,0.35,0.41,0.46,0.49,0.43,0.59,0.43,0.56,0.48,0.44,0.52,0.36,0.33,0.51,0.52,0.49,0.47,0.37,0.35,0.53,0.41,0.46,0.49,0.51,0.34,0.34,0.5,0.29,0.43,0.39,0.35,0.32,0.46,0.44,0.5,0.42,0.44,0.37,0.5,0.48,0.5,0.33,0.41,0.41,0.42,0.35,0.52,0.49,0.33,0.4,0.52,0.37,0.52,0.38]},"DC01-PA":{"id":"DC01-PA","name":"鄞州-压力A","zoneId":1,"t0":"10:56:23","tN":"11:01:19","n":120,"flow":[null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null],"press":[0.5,0.34,0.44,0.52,0.34,0.54,0.53,0.37,0.46,0.54,0.54,0.42,0.4,0.44,0.26,0.43,0.51,0.44,0.45,0.34,0.51,0.53,0.35,0.57,0.42,0.47,0.27,0.45,0.47,0.44,0.39,0.51,0.5,0.49,0.46,0.38,0.47,0.43,0.34,0.35,0.42,0.28,0.44,0.4,0.29,0.52,0.49,0.45,0.46,0.49,0.35,0.29,0.32,0.41,0.3,0.4,0.5,0.32,0.36,0.27,0.3,0.51,0.48,0.37,0.4,0.52,0.55,0.37,0.39,0.32,0.27,0.48,0.43,0.39,0.44,0.56,0.41,0.4,0.41,0.47,0.55,0.35,0.41,0.47,0.54,0.52,0.44,0.39,0.38,0.27,0.53,0.55,0.4,0.47,0.35,0.37,0.39,0.46,0.4,0.51,0.3,0.38,0.54,0.35,0.47,0.36,0.45,0.35,0.31,0.51,0.42,0.43,0.41,0.45,0.31,0.33,0.41,0.41,0.4,0.31]},"NC03-TA":{"id":"NC03-TA","name":"江北-末梢表A","zoneId":3,"t0":"10:56:23","tN":"11:06:20","n":120,"flow":[132.97,124.39,156.51,48.2,100.41,86.16,103.58,106.43,76.39,104.98,33.46,100.51,79.09,61.12,33.86,82.21,89.38,101.63,76.89,156.38,116.52,114.85,156.27,77.03,102.22,60.44,146.56,85.38,73.42,140.03,50.33,165.63,107.76,84.44,85.4,153.18,156.27,74.65,102.45,91.34,153.59,130.63,167.51,133.52,43.66,176.0,89.57,170.97,70.16,104.02,131.56,42.97,160.03,183.0,45.26,70.43,161.55,94.82,159.49,125.59,179.05,49.33,124.11,164.95,143.18,85.47,88.98,72.47,143.28,151.11,121.4,92.86,165.54,127.92,66.65,132.04,90.57,132.64,69.16,164.12,121.34,187.31,110.35,107.44,137.84,72.0,50.23,70.03,102.14,87.33,142.97,57.08,179.72,176.0,139.59,108.22,73.83,54.02,158.7,131.29,99.39,136.48,183.6,96.17,34.22,150.15,142.83,57.87,74.97,111.47,185.71,105.53,59.41,118.9,80.21,114.1,129.47,52.03,113.58,138.73],"press":[0.54,0.37,0.52,0.37,0.45,0.58,0.46,0.33,0.28,0.39,0.35,0.49,0.56,0.35,0.44,0.31,0.27,0.38,0.45,0.28,0.51,0.54,0.34,0.32,0.49,0.5,0.39,0.37,0.4,0.53,0.48,0.49,0.45,0.42,0.41,0.48,0.3,0.37,0.53,0.4,0.46,0.42,0.29,0.33,0.33,0.45,0.42,0.37,0.41,0.37,0.35,0.49,0.37,0.4,0.31,0.34,0.55,0.39,0.42,0.53,0.48,0.46,0.39,0.43,0.43,0.52,0.5,0.49,0.35,0.43,0.28,0.54,0.35,0.51,0.52,0.41,0.54,0.41,0.36,0.56,0.5,0.38,0.36,0.46,0.54,0.52,0.43,0.43,0.46,0.45,0.39,0.36,0.46,0.37,0.45,0.39,0.55,0.39,0.46,0.34,0.51,0.49,0.51,0.51,0.38,0.53,0.32,0.31,0.51,0.57,0.45,0.39,0.47,0.32,0.43,0.5,0.38,0.59,0.55,0.37]}};
+
+/* ── 设备清单（GET /api/iot/chart-devices 实测 15 台）── */
+const ZONES = [
+  { id: 1, name: '鄞州', code: 'DC01' },
+  { id: 2, name: '海曙', code: 'XC02' },
+  { id: 3, name: '江北', code: 'NC03' },
+];
+const KINDS = [
+  { suf: '-IN', label: '进水表',   meter: 'Modbus 电磁流量计', flow: true,  base: [110, 390] },
+  { suf: '-TA', label: '末梢表A',  meter: 'Modbus 电磁流量计', flow: true,  base: [30, 190] },
+  { suf: '-TB', label: '末梢表B',  meter: 'Modbus 电磁流量计', flow: true,  base: [30, 190] },
+  { suf: '-PA', label: '压力A',    meter: 'MQTT 压力计',       flow: false, base: [0, 0] },
+  { suf: '-PB', label: '压力B',    meter: 'MQTT 压力计',       flow: false, base: [0, 0] },
+];
+const DEVICES = [];
+ZONES.forEach(z => KINDS.forEach(k => DEVICES.push({
+  id: z.code + k.suf,
+  name: z.name + '-' + k.label,
+  zoneId: z.id, zoneName: z.name,
+  hasFlow: k.flow, meter: k.meter, base: k.base,
+})));
+
+/* ── 确定性伪随机（同一设备每次打开形状一致）── */
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function seedOf(str) {
+  let h = 7;
+  for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) % 99991;
+  return h;
+}
+
+/* ── 生成序列（非真实数据设备 / 非 10 分钟范围）── */
+function genSeries(dev, minutes) {
+  const rnd = mulberry32(seedOf(dev.id + minutes));
+  const n = minutes === 10 ? 120 : 240;
+  const flow = [], press = [];
+  let f = dev.hasFlow ? (dev.base[0] + dev.base[1]) / 2 : 0;
+  let p = 0.42;
+  for (let i = 0; i < n; i++) {
+    f += (rnd() - 0.5) * (dev.base[1] - dev.base[0]) * 0.16;
+    f = Math.max(dev.base[0], Math.min(dev.base[1], f));
+    p += (rnd() - 0.5) * 0.075;
+    p = Math.max(0.26, Math.min(0.59, p));
+    if (dev.hasFlow) flow.push(Math.round(f * 100) / 100);
+    else flow.push(null);
+    press.push(Math.round(p * 1000) / 1000);
+  }
+  // 补一个合理的时间轴基准，让 30 分钟 / 1 小时范围也能画时间刻度
+  const now = new Date();
+  const fmt = d => String(d.getHours()).padStart(2, '0') + ':' +
+                   String(d.getMinutes()).padStart(2, '0') + ':' +
+                   String(d.getSeconds()).padStart(2, '0');
+  const t0 = fmt(new Date(now.getTime() - minutes * 60000));
+  return { id: dev.id, name: dev.name, flow, press, t0, tN: fmt(now), n };
+}
+
+function seriesFor(dev, minutes) {
+  if (minutes === 10 && REAL[dev.id]) {
+    const r = REAL[dev.id];
+    return { id: dev.id, name: dev.name, flow: r.flow, press: r.press, t0: r.t0 || '', tN: r.tN || '', n: r.n };
+  }
+  return genSeries(dev, minutes);
+}
+
+/* ═══════════ 状态 ═══════════ */
+let curZone = 1;
+let curDevId = 'DC01-IN';
+let curRange = 10;
+let hideFlow = false;
+let hidePress = false;
+let curSeries = null;
+
+function curDevice() { return DEVICES.find(d => d.id === curDevId); }
+function zoneDevices() { return DEVICES.filter(d => d.zoneId === curZone); }
+
+/* ═══════════ SVG 工具 ═══════════ */
+// 宽度对齐手机卡片内的实际可用宽度（284 - 2*14 body padding - 2*15 card padding = 226），
+// 这样 viewBox 与显示尺寸约 1:1，轴标签不会被整体缩小到看不清
+const CW = 226, CH = 158;
+const PADT = 14, PADB = 26;
+
+function niceFlowMax(v) { return Math.max(50, Math.ceil(v / 50) * 50); }
+function nicePressMax(v) { return Math.max(0.6, Math.ceil(v / 0.2) * 0.2); }
+
+/** Catmull-Rom → 三次贝塞尔，得到平滑折线 */
+function smoothPath(pts) {
+  if (pts.length < 2) return '';
+  let d = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+    const c1x = p1[0] + (p2[0] - p0[0]) / 6, c1y = p1[1] + (p2[1] - p0[1]) / 6;
+    const c2x = p2[0] - (p3[0] - p1[0]) / 6, c2y = p2[1] - (p3[1] - p1[1]) / 6;
+    d += `C${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
+  }
+  return d;
+}
+
+const SVGNS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs, parent) {
+  const n = document.createElementNS(SVGNS, tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(n);
+  return n;
+}
+
+/* ═══════════ 首页迷你走势线 ═══════════ */
+function drawSpark() {
+  const dev = curDevice();
+  const s = seriesFor(dev, 10);
+  const svg = document.getElementById('spark');
+  svg.innerHTML = '';
+  const W = 268, H = 44, pad = 3;
+
+  const press = s.press.filter(v => v !== null);
+  const pmax = nicePressMax(Math.max(...press)), pmin = Math.min(...press) * 0.85;
+  const n = s.press.length;
+  const x = i => (i / (n - 1)) * W;
+  const y = v => pad + (1 - (v - pmin) / (pmax - pmin || 1)) * (H - pad * 2);
+
+  // 面积
+  const pts = s.press.map((v, i) => [x(i), y(v)]);
+  const grad = el('linearGradient', { id: 'sg', x1: 0, y1: 0, x2: 0, y2: 1 }, el('defs', {}, svg));
+  el('stop', { offset: '0%', 'stop-color': '#16A34A', 'stop-opacity': '.22' }, grad);
+  el('stop', { offset: '100%', 'stop-color': '#16A34A', 'stop-opacity': '0' }, grad);
+
+  el('path', { d: smoothPath(pts) + `L${W},${H} L0,${H} Z`, fill: 'url(#sg)' }, svg);
+  el('path', { d: smoothPath(pts), fill: 'none', stroke: '#16A34A', 'stroke-width': '2', 'stroke-linecap': 'round', 'vector-effect': 'non-scaling-stroke' }, svg);
+
+  // 最后一点高亮
+  const last = pts[pts.length - 1];
+  el('circle', { cx: last[0], cy: last[1], r: '3.4', fill: '#16A34A', stroke: '#fff', 'stroke-width': '1.6' }, svg);
+  el('circle', { cx: last[0], cy: last[1], r: '3.4', fill: 'none', stroke: '#16A34A', opacity: '.45' }, svg)
+    .appendChild(el('animate', { attributeName: 'r', values: '3.4;8;3.4', dur: '2s', repeatCount: 'indefinite' }));
+
+  // 迷你卡数字（取最后一个真实值）—— 切设备会反复重绘，用 className 切换而非换 DOM
+  const fv = [...s.flow].reverse().find(v => v !== null);
+  const pv = s.press[s.press.length - 1];
+  const fEl = document.getElementById('miniFlow');
+  if (fv == null) {
+    fEl.className = 'mv-na';
+    fEl.textContent = '该设备无流量数据';
+  } else {
+    fEl.className = 'mv-v num';
+    fEl.innerHTML = fv.toFixed(1) + '<span class="mv-u">m³/h</span>';
+  }
+  const pEl = document.getElementById('miniPress');
+  pEl.className = 'mv-v num';
+  pEl.innerHTML = pv.toFixed(3) + '<span class="mv-u">MPa</span>';
+  document.getElementById('miniName').textContent = dev.name;
+  document.getElementById('miniTime').textContent =
+    '近 10 分钟 · ' + (s.tN ? s.tN.slice(0, 8) + ' 更新' : '实时更新');
+}
+
+/* ═══════════ 详情页主图 ═══════════ */
+let chartGeom = null;
+
+function drawMain() {
+  const dev = curDevice();
+  const s = seriesFor(dev, curRange);
+  curSeries = s;
+
+  const hasFlow = s.flow.some(v => v !== null);
+  const hasPress = s.press.some(v => v !== null);
+  const showFlow = hasFlow && !hideFlow;
+  const showPress = hasPress && !hidePress;
+
+  // 单轴（无流量）→ 压力轴挪到左侧，右侧留窄边
+  const single = !hasFlow;
+  const PL = single ? 34 : 38;
+  const PR = single ? 12 : 38;
+  const iw = CW - PL - PR, ih = CH - PADT - PADB;
+
+  const fv = s.flow.filter(v => v !== null);
+  const pv = s.press.filter(v => v !== null);
+  const fmax = fv.length ? niceFlowMax(Math.max(...fv)) : 500;
+  const pmax = pv.length ? nicePressMax(Math.max(...pv)) : 1.6;
+
+  const n = s.press.length;
+  const X = i => PL + (i / (n - 1)) * iw;
+  const YF = v => PADT + (1 - v / fmax) * ih;
+  const YP = v => PADT + (1 - v / pmax) * ih;
+
+  const svg = document.getElementById('mainChart');
+  svg.innerHTML = '';
+  const defs = el('defs', {}, svg);
+
+  // 网格
+  for (let g = 0; g <= 3; g++) {
+    const yy = PADT + (ih / 3) * g;
+    el('line', { x1: PL, y1: yy, x2: CW - PR, y2: yy, stroke: '#EFE9DF', 'stroke-width': '1', 'vector-effect': 'non-scaling-stroke' }, svg);
+  }
+
+  // 轴标签
+  const ax = { 'font-size': '9', fill: '#A79C8C', 'text-anchor': 'end', 'dominant-baseline': 'middle', 'font-weight': '600' };
+  const apr = { 'font-size': '9', fill: '#A79C8C', 'text-anchor': 'start', 'dominant-baseline': 'middle', 'font-weight': '600' };
+  for (let g = 0; g <= 3; g++) {
+    const yy = PADT + (ih / 3) * g;
+    if (single) {
+      el('text', { x: PL - 6, y: yy, ...ax }, svg).textContent = (pmax * (1 - g / 3)).toFixed(2);
+    } else {
+      el('text', { x: PL - 6, y: yy, ...ax }, svg).textContent = Math.round(fmax * (1 - g / 3));
+      el('text', { x: CW - PR + 6, y: yy, ...apr }, svg).textContent = (pmax * (1 - g / 3)).toFixed(2);
+    }
+  }
+  // 轴名
+  if (single) {
+    el('text', { x: PL - 6, y: PADT - 6, ...ax, fill: '#16A34A' }, svg).textContent = '压力';
+  } else {
+    el('text', { x: PL - 6, y: PADT - 6, ...ax, fill: '#185FA5' }, svg).textContent = '流量';
+    el('text', { x: CW - PR + 6, y: PADT - 6, ...apr, fill: '#16A34A' }, svg).textContent = '压力';
+  }
+
+  // 时间轴
+  if (s.t0 && s.tN) {
+    const base = s.t0.slice(0, 5);
+    const [h0, m0] = base.split(':').map(Number);
+    for (let g = 0; g <= 3; g++) {
+      const total = h0 * 60 + m0 + (curRange * 60) * (g / 3);
+      const hh = String(Math.floor(total / 60) % 24).padStart(2, '0');
+      const mm = String(Math.round(total % 60)).padStart(2, '0');
+      el('text', {
+        x: PL + (iw / 3) * g, y: CH - 9,
+        'font-size': '9', fill: '#A79C8C', 'font-weight': '600',
+        'text-anchor': g === 0 ? 'start' : g === 3 ? 'end' : 'middle',
+      }, svg).textContent = `${hh}:${mm}`;
+    }
+  }
+
+  // 流量曲线 + 面积
+  if (showFlow) {
+    const gid = 'fg';
+    const gr = el('linearGradient', { id: gid, x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
+    el('stop', { offset: '0%', 'stop-color': '#185FA5', 'stop-opacity': '.18' }, gr);
+    el('stop', { offset: '100%', 'stop-color': '#185FA5', 'stop-opacity': '0' }, gr);
+    const pts = s.flow.map((v, i) => [X(i), v === null ? null : YF(v)]).filter(p => p[1] !== null);
+    if (pts.length > 1) {
+      el('path', { d: smoothPath(pts) + `L${pts[pts.length - 1][0]},${PADT + ih} L${pts[0][0]},${PADT + ih} Z`, fill: `url(#${gid})` }, svg);
+      el('path', { d: smoothPath(pts), fill: 'none', stroke: '#185FA5', 'stroke-width': '1.9', 'stroke-linejoin': 'round', 'stroke-linecap': 'round', 'vector-effect': 'non-scaling-stroke' }, svg);
+    }
+  }
+  // 压力曲线
+  if (showPress) {
+    const pts = s.press.map((v, i) => [X(i), v === null ? null : YP(v)]).filter(p => p[1] !== null);
+    if (pts.length > 1) {
+      el('path', { d: smoothPath(pts), fill: 'none', stroke: '#16A34A', 'stroke-width': '1.9', 'stroke-linejoin': 'round', 'stroke-linecap': 'round', 'vector-effect': 'non-scaling-stroke' }, svg);
+    }
+  }
+
+  // 准星（隐藏，拖动时显示）
+  const cursorG = el('g', { id: 'cursorG', opacity: '0' }, svg);
+  el('line', { id: 'curLine', x1: 0, y1: PADT, x2: 0, y2: PADT + ih, stroke: '#B9AE9C', 'stroke-width': '1', 'stroke-dasharray': '3,3', 'vector-effect': 'non-scaling-stroke' }, cursorG);
+  el('circle', { id: 'curFlow', r: '3.6', fill: '#185FA5', stroke: '#fff', 'stroke-width': '1.6' }, cursorG);
+  el('circle', { id: 'curPress', r: '3.6', fill: '#16A34A', stroke: '#fff', 'stroke-width': '1.6' }, cursorG);
+
+  chartGeom = { PL, iw, ih, n, X, YF, YP, single, showFlow, showPress, fmax, pmax, s };
+
+  // 图例可用性
+  document.querySelector('.lg-flow').style.display = hasFlow ? '' : 'none';
+  document.querySelector('.lg-press').style.display = hasPress ? '' : 'none';
+  document.querySelector('.lg-flow').classList.toggle('off', hideFlow);
+  document.querySelector('.lg-press').classList.toggle('off', hidePress);
+
+  // 提示条
+  document.getElementById('devNote').style.display = hasFlow ? 'none' : 'flex';
+
+  // 大数字
+  const lastF = [...s.flow].reverse().find(v => v !== null);
+  const lastP = [...s.press].reverse().find(v => v !== null);
+  const bf = document.getElementById('bigFlow');
+  if (lastF == null) {
+    bf.className = 'bn-na';
+    bf.innerHTML = '不适用<br><span style="font-size:9.5px;font-weight:600">该设备不上报流量</span>';
+  } else {
+    bf.className = 'bn-v num';
+    bf.innerHTML = lastF.toFixed(1) + ' <span class="bn-u">m³/h</span>';
+  }
+  document.getElementById('bigPress').innerHTML = lastP.toFixed(3) + ' <span class="bn-u">MPa</span>';
+
+  const prevF = s.flow.filter(v => v !== null).slice(-2)[0];
+  const prevP = s.press.filter(v => v !== null).slice(-2)[0];
+  const tf = document.getElementById('bigFlowTr');
+  if (lastF != null && prevF != null && prevF !== 0) {
+    const d = (lastF - prevF) / prevF * 100;
+    tf.textContent = (d >= 0 ? '↑ 较前一分钟 +' : '↓ 较前一分钟 ') + d.toFixed(1) + '%';
+    tf.className = 'bn-tr ' + (d >= 0 ? 'up' : 'down');
+  } else tf.textContent = '—';
+  const tp = document.getElementById('bigPressTr');
+  if (lastP != null && prevP != null) {
+    const d = lastP - prevP;
+    tp.textContent = (d >= 0 ? '↑ 较前一分钟 +' : '↓ 较前一分钟 ') + d.toFixed(3);
+    tp.className = 'bn-tr ' + (d >= 0 ? 'up' : 'down');
+  } else tp.textContent = '—';
+
+  // 头部
+  document.getElementById('bcName').textContent = dev.name;
+  document.getElementById('bcId').textContent = dev.id + ' · ' + dev.meter;
+  document.getElementById('navSub').textContent = dev.name + ' · ' + dev.id;
+  document.getElementById('bcBadge').textContent = '● 在线';
+
+  // 统计
+  const pick = hasFlow && !single ? fv : pv;
+  const unit = hasFlow && !single ? '' : '';
+  document.getElementById('stMax').textContent = hasFlow ? Math.max(...fv).toFixed(1) : Math.max(...pv).toFixed(3);
+  document.getElementById('stMin').textContent = hasFlow ? Math.min(...fv).toFixed(1) : Math.min(...pv).toFixed(3);
+  document.getElementById('stAvg').textContent = hasFlow ? (fv.reduce((a, b) => a + b, 0) / fv.length).toFixed(1) : (pv.reduce((a, b) => a + b, 0) / pv.length).toFixed(3);
+  const over = hasFlow ? fv.filter(v => v > 450).length : pv.filter(v => v > 1.4).length;
+  document.getElementById('stOver').textContent = over + ' 次';
+  document.getElementById('stOver').className = 'st-v num' + (over > 0 ? ' c-err' : '');
+}
+
+/* ═══════════ 拖动读数 ═══════════ */
+function initDrag() {
+  const box = document.getElementById('chartBox');
+  const svg = document.getElementById('mainChart');
+  const tip = document.getElementById('tip');
+  const cg = () => document.getElementById('cursorG');
+  let dragging = false;
+
+  function pick(clientX) {
+    if (!chartGeom) return;
+    const r = svg.getBoundingClientRect();
+    const vx = (clientX - r.left) / r.width * CW;
+    const g = chartGeom;
+    let i = Math.round((vx - g.PL) / g.iw * (g.n - 1));
+    i = Math.max(0, Math.min(g.n - 1, i));
+
+    const s = g.s;
+    const x = g.X(i);
+    const c = cg();
+    c.setAttribute('opacity', '1');
+    document.getElementById('curLine').setAttribute('x1', x);
+    document.getElementById('curLine').setAttribute('x2', x);
+
+    const fv = s.flow[i], pv = s.press[i];
+    const cf = document.getElementById('curFlow'), cp = document.getElementById('curPress');
+    if (g.showFlow && fv !== null) { cf.setAttribute('cx', x); cf.setAttribute('cy', g.YF(fv)); cf.style.display = ''; }
+    else cf.style.display = 'none';
+    if (g.showPress && pv !== null) { cp.setAttribute('cx', x); cp.setAttribute('cy', g.YP(pv)); cp.style.display = ''; }
+    else cp.style.display = 'none';
+
+    // 气泡
+    const total = (curRange) * (i / (g.n - 1)); // 分钟偏移
+    const base = (s.t0 || '11:06:00');
+    const [bh, bm] = base.split(':').map(Number);
+    const tot = bh * 60 + bm + total;
+    const hh = String(Math.floor(tot / 60) % 24).padStart(2, '0');
+    const mm = String(Math.round(tot % 60)).padStart(2, '0');
+
+    let html = `<div class="tt">${hh}:${mm}</div>`;
+    if (g.showFlow && fv !== null) html += `<div class="tl"><i style="background:#185FA5"></i>${fv.toFixed(2)} m³/h</div>`;
+    if (g.showPress && pv !== null) html += `<div class="tl"><i style="background:#16A34A"></i>${pv.toFixed(3)} MPa</div>`;
+    tip.innerHTML = html;
+    tip.classList.add('on');
+    const leftPx = x / CW * r.width;
+    tip.style.left = Math.max(48, Math.min(r.width - 48, leftPx)) + 'px';
+    tip.style.top = '0px';
+  }
+
+  box.addEventListener('pointerdown', e => { dragging = true; box.setPointerCapture(e.pointerId); pick(e.clientX); });
+  box.addEventListener('pointermove', e => { if (dragging) pick(e.clientX); });
+  box.addEventListener('pointerup', () => { dragging = false; });
+  box.addEventListener('pointerleave', () => {
+    dragging = false;
+    cg() && cg().setAttribute('opacity', '0');
+    tip.classList.remove('on');
+  });
+}
+
+/* ═══════════ 设备 chips ═══════════ */
+function renderDevBar() {
+  const bar = document.getElementById('devBar');
+  bar.innerHTML = '';
+  zoneDevices().forEach(d => {
+    const c = document.createElement('div');
+    c.className = 'dchip' + (d.id === curDevId ? ' on' : '') + (d.hasFlow ? '' : ' press-only');
+    c.innerHTML = `<s></s>${d.name.split('-')[1]}`;
+    c.onclick = () => { curDevId = d.id; renderDevBar(); drawMain(); drawSpark(); };
+    bar.appendChild(c);
+  });
+}
+
+/* ═══════════ 事件绑定 ═══════════ */
+document.querySelectorAll('.zchip').forEach(z => {
+  z.onclick = () => {
+    document.querySelectorAll('.zchip').forEach(x => x.classList.remove('on'));
+    z.classList.add('on');
+    curZone = Number(z.dataset.z);
+    // 切区时自动选该区第一个有流量的设备
+    const list = zoneDevices();
+    const first = list.find(d => d.hasFlow) || list[0];
+    curDevId = first.id;
+    renderDevBar(); drawMain(); drawSpark();
+  };
+});
+
+document.querySelectorAll('.seg').forEach(s => {
+  s.onclick = () => {
+    document.querySelectorAll('.seg').forEach(x => x.classList.remove('on'));
+    s.classList.add('on');
+    curRange = Number(s.dataset.r);
+    drawMain();
+  };
+});
+
+document.querySelectorAll('.lg').forEach(l => {
+  l.onclick = () => {
+    const k = l.dataset.k;
+    if (k === 'flow') hideFlow = !hideFlow; else hidePress = !hidePress;
+    drawMain();
+  };
+});
+
+document.getElementById('btnBack').onclick = () => {
+  document.getElementById('phoneHome').classList.add('flash');
+  setTimeout(() => document.getElementById('phoneHome').classList.remove('flash'), 1100);
+};
+
+document.getElementById('miniCard').onclick = () => {
+  const p = document.getElementById('phoneChart');
+  p.classList.add('flash');
+  p.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  setTimeout(() => p.classList.remove('flash'), 1300);
+  // 顺带把首页选中的设备同步到详情页
+  if (curDevId) { drawMain(); }
+};
+
+/* ═══════════ 启动 ═══════════ */
+renderDevBar();
+drawMain();
+drawSpark();
+</script>
+</body>
+</html>

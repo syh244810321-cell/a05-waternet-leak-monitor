@@ -1,0 +1,15 @@
+name: a05-mobile
+services:
+ web:
+  image: a05-mobile-web:20261121.1
+  build: {context: ., dockerfile: deploy/web.Dockerfile}
+  restart: unless-stopped
+  ports: ["${APP_BIND_IP:?APP_BIND_IP required}:8090:80"]
+  networks: [a05-api]
+  logging:
+   driver: json-file
+   options: {max-size: "1m", max-file: "3"}
+networks:
+ a05-api:
+  external: true
+  name: a05-leak-monitor_default
